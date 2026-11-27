@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Answer Sheet Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Archivo:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a teacher's marking desk — practical, calm, quick.
+   IDEA: the answer sheet itself, marked in red and blue pen.
+   PICTURE: the scanned sheet with the marking overlay, large and tappable.
+   COLOUR and TYPE: paper white, graphite header, red pen for wrong, blue ink for right, amber for "look again"; Archivo heads, Atkinson Hyperlegible body.
+   LAYOUT: one column on the phone; header, three tabs (Exam, Scan, Results), the sheet fills the width. */
+:root{--bg:#fff;--ink:#16181d;--mute:#5b616e;--line:#dfe2e8;--card:#f4f5f7;--head:#1e2228;--headink:#fff;--red:#d7263d;--blue:#1f4fd1;--amber:#c98500;--amberbg:#fff4d6;--ok:#1f4fd1;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121418;--ink:#e9eaee;--mute:#9aa1ad;--line:#2c3038;--card:#1b1e24;--head:#0b0c0f;--red:#ff5a6e;--blue:#7ea2ff;--amber:#ffbf3c;--amberbg:#3a2e10;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121418;--ink:#e9eaee;--mute:#9aa1ad;--line:#2c3038;--card:#1b1e24;--head:#0b0c0f;--red:#ff5a6e;--blue:#7ea2ff;--amber:#ffbf3c;--amberbg:#3a2e10;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.1;margin:0}
+header{background:var(--head);color:var(--headink);padding:14px max(4vw,14px) 0}
+header h1{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.examrow{display:flex;gap:8px;margin:10px 0 12px;align-items:center}
+.examrow select{flex:1;background:#2c323b;color:#fff;border:1px solid #444b57}
+nav{display:flex;gap:4px}
+nav button{flex:1;background:none;border:0;color:#b9bfca;font:700 16px Archivo,system-ui;padding:12px 4px;border-bottom:4px solid transparent;border-radius:0;min-height:48px}
+nav button[aria-selected=true]{color:#fff;border-bottom-color:var(--red)}
+main{max-width:860px;margin:0 auto;padding:18px max(4vw,14px) 80px}
+section[hidden]{display:none}
+h2{font-size:24px;margin:6px 0 10px}
+h3{font-size:18px;margin:22px 0 8px}
+p{margin:6px 0}
+.mute{color:var(--mute);font-size:14px}
+.mode-claude .standalone-only,.mode-standalone .claude-only{display:none}
+label{display:block;font-weight:700;margin:14px 0 6px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:90px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button{font:700 16px "Atkinson Hyperlegible",system-ui;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+.keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:6px 14px;margin-top:10px}
+.kq{display:flex;align-items:center;gap:4px}
+.kq b{width:28px;text-align:right;font-variant-numeric:tabular-nums;margin-right:4px}
+.kq button{min-height:36px;min-width:34px;padding:0;border-radius:50%;font-size:14px;background:var(--bg)}
+.kq button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.drop{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.drop label{margin:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:64px;border-radius:12px;font:700 17px Archivo,system-ui;cursor:pointer;padding:8px}
+.drop label.cam{background:var(--red);color:#fff}
+.drop label.pick{background:var(--card);border:1px solid var(--line)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.status{margin:10px 0;font-size:15px;color:var(--mute);min-height:22px}
+#review[hidden]{display:none}
+.namebar{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.namebar img{width:100%;max-height:56px;object-fit:contain;object-position:left;background:#fff;border-radius:8px;border:1px solid var(--line)}
+.score{font:800 clamp(34px,9vw,52px)/1 Archivo,system-ui;text-align:right;white-space:nowrap}
+.score small{font-size:.4em;color:var(--mute);display:block;text-align:right;font-weight:600}
+.sheetwrap{position:relative;margin:12px -4px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff}
+#sheet{display:block;width:100%;height:auto;touch-action:manipulation}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin:6px 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{background:var(--amberbg);color:var(--ink);border:1px solid var(--amber);border-radius:999px;padding:4px 10px;font-size:14px;min-height:32px}
+.picks{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;max-height:176px;overflow:auto}
+.picks button{min-height:38px;padding:4px 12px;border-radius:999px;font-weight:400;font-size:15px;background:var(--bg)}
+.picks button.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.help{max-width:760px;margin:0 auto}
+.help h3{font-size:20px;margin:28px 0 8px;scroll-margin-top:70px}
+.help figure{margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+.help figure svg{display:block;width:100%;height:auto}
+.help figcaption{font-size:14px;color:#5b616e;margin-top:6px}
+.help ol,.help ul{padding-left:22px}.help li{margin:6px 0}
+.helpnav{display:flex;gap:6px;overflow-x:auto;padding:8px 0 10px;position:sticky;top:-14px;background:var(--bg);z-index:2}
+.helpnav a{flex:none;color:var(--ink);background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;text-decoration:none}
+.sticky{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line);display:flex;gap:8px}
+.sticky button{flex:1}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border-radius:12px;padding:10px}
+.stat b{display:block;font:800 clamp(22px,6vw,30px)/1.1 Archivo,system-ui}
+.stat span{font-size:13px;color:var(--mute)}
+.stu{border-bottom:1px solid var(--line);padding:12px 0}
+.stu .top{display:flex;gap:10px;align-items:baseline}
+.stu .top strong{flex:1;font-size:17px}
+.stu .sc{font:800 20px Archivo,system-ui;white-space:nowrap}
+.stu img{max-width:260px;width:100%;height:auto;background:#fff;border-radius:6px;border:1px solid var(--line);display:block;margin:6px 0}
+.wrong{font-size:14px;color:var(--mute)}
+.wrong em{font-style:normal;color:var(--red);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.low{color:var(--red);font-weight:700}
+.scroll{overflow-x:auto}
+.modal{position:fixed;inset:0;background:var(--bg);z-index:10;overflow:auto;padding:14px max(4vw,14px) 90px}
+.modal[hidden]{display:none}
+#cornerCanvas,#calCanvas{width:100%;height:auto;display:block;touch-action:none;border-radius:10px;border:1px solid var(--line);background:#000}
+.toast{position:fixed;left:50%;top:12px;pointer-events:none;transform:translateX(-50%);background:var(--head);color:#fff;padding:10px 16px;border-radius:10px;max-width:92vw;z-index:20;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.toast[hidden]{display:none}
+.sync{font-size:12px;color:#9aa1ad;margin-top:2px}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}h2{font-size:21px}}
+@media(prefers-reduced-motion:no-preference){#review{animation:rise .25s ease-out}@keyframes rise{from{opacity:0;transform:translateY(8px)}}}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:10px"><h1 style="flex:1">Answer Sheet Scanner</h1><button class="openHelp" style="background:#fff;color:#1e2228;border:0;font-family:Archivo,system-ui;min-height:40px;padding:6px 16px;border-radius:999px">Help</button></div>
+  <div class="sync" id="sync">Saved on this device</div>
+  <div class="examrow">
+    <select id="examSel" aria-label="Exam"></select>
+    <button id="newExamBtn" style="background:#2c323b;color:#fff;border-color:#444b57">New exam</button>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-tab="exam" aria-selected="false">1 · Key</button>
+    <button role="tab" data-tab="scan" aria-selected="true">2 · Scan</button>
+    <button role="tab" data-tab="results" aria-selected="false">3 · Results</button>
+  </nav>
+</header>
+
+<main>
+<!-- EXAM / KEY -->
+<section id="tab-exam" hidden>
+  <h2>Exam and answer key</h2>
+  <label for="exName">Exam name</label>
+  <input id="exName" placeholder="e.g. HSB Form 4 – Term 1">
+  <label for="exTpl">Answer sheet layout</label>
+  <div class="row"><select id="exTpl"></select></div>
+  <p class="mute">For a different sheet (for example a 60-question one), photograph a blank copy: <button id="addTplBtn" style="min-height:36px;padding:4px 12px">Add a sheet layout</button></p>
+
+  <label for="keyText">Answer key</label>
+  <input id="keyText" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type the letters in order, e.g. BADCC ABDCA …">
+  <p class="mute">Spaces are ignored. Type a dash (–) for a question you do not want marked. You can also tap the letters below, or <button id="scanKeyBtn" style="min-height:36px;padding:4px 12px">scan a shaded key sheet</button></p>
+  <div id="keyInfo" class="status"></div>
+  <div class="keygrid" id="keyGrid"></div>
+
+  <label for="roster">Class list <span class="mute">(optional, one name per line)</span></label>
+  <textarea id="roster" placeholder="Paste or type the class list here, one name per line."></textarea>
+  <div class="row" style="margin-top:8px"><button id="rosterPhotoBtn">Read a class list from a photo</button></div>
+  <div class="status" id="rosterStatus"></div>
+  <input id="rosterIn" type="file" accept="image/*" hidden>
+  <p class="mute">While scanning, you tap each student's name from this list. Names already used for this exam drop off the list.</p>
+
+  <h3>Backup</h3>
+  <p class="mute">A backup file holds every exam, key, sheet layout and result. Save one after each marking session. To move your work to another phone or laptop, open the backup file there.</p>
+  <div class="row"><button id="backupBtn">Save a backup file</button><button id="restoreBtn">Open a backup file</button></div>
+  <input id="restoreIn" type="file" accept=".json,application/json" hidden>
+
+  <h3>Remove this exam</h3>
+  <p class="mute">This deletes the key and every scanned result for this exam.</p>
+  <button id="delExamBtn">Delete exam</button>
+</section>
+
+<!-- SCAN -->
+<section id="tab-scan">
+  <div id="scanIntro">
+    <h2 id="scanTitle">Scan sheets</h2>
+    <p class="mute">Lay the sheet flat in good light, with all four corner marks in the photo. You can take one photo at a time, or photograph the whole stack with your camera first and choose them all at once.</p>
+    <div class="drop" style="margin-top:12px">
+      <label class="cam">Take a photo<input id="camIn" type="file" accept="image/*" capture="environment"></label>
+      <label class="pick">Choose photos<input id="pickIn" type="file" accept="image/*" multiple></label>
+    </div>
+    <p class="mute" style="margin-top:10px">First time? <button class="openHelp" style="min-height:36px;padding:4px 12px">Read the guide</button></p>
+    <p id="aiRow" style="margin-top:10px"><label style="display:inline-flex;gap:8px;align-items:center;margin:0;font-weight:400"><input type="checkbox" id="aiNames" checked style="width:22px;min-height:22px"> Let Claude read the handwritten names</label></p>
+  </div>
+  <div class="status" id="scanStatus"></div>
+
+  <div id="review" hidden>
+    <div class="namebar">
+      <div>
+        <label for="stuName" style="margin-top:0">Student name</label>
+        <img id="nameImg" alt="Name as written on the sheet">
+        <input id="stuName" placeholder="Type the name" style="margin-top:6px">
+      </div>
+      <div class="score" id="score">–</div>
+    </div>
+    <div id="pickBox" hidden>
+      <input id="pickFilter" placeholder="Find a name in the class list" autocomplete="off" style="margin-top:8px">
+      <div class="picks" id="pickChips"></div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Right</span><span><i style="background:var(--red)"></i>Wrong</span><span><i style="border:2px dashed var(--blue)"></i>Correct answer</span><span><i style="background:var(--amber)"></i>Look again</span></div>
+    <p class="mute">Tap a bubble to change what the student chose. Tap it again to make it blank.</p>
+    <div class="sheetwrap"><canvas id="sheet"></canvas></div>
+    <p class="mute"><button id="fixCornersBtn" style="min-height:36px;padding:4px 12px">Fix the corners</button> if the circles do not sit on the bubbles.</p>
+    <div class="sticky">
+      <button id="skipBtn">Skip photo</button>
+      <button class="pri" id="saveBtn">Save &amp; next</button>
+    </div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="tab-results" hidden>
+  <h2 id="resTitle">Results</h2>
+  <div class="stats" id="stats"></div>
+  <h3>Download everyone's results</h3>
+  <div class="row">
+    <button class="blue" data-exp="docx">Word (.docx)</button>
+    <button data-exp="csv">Spreadsheet (.csv)</button>
+    <button data-exp="txt">Text (.txt)</button>
+  </div>
+  <div id="expFallback" hidden>
+    <p class="mute">This view cannot save files, so here is the text to copy.</p>
+    <textarea id="expText" style="min-height:160px;font-size:13px"></textarea>
+    <button id="copyBtn">Copy</button>
+  </div>
+  <div class="row" style="margin-top:14px"><label style="margin:0;flex:0 0 auto">Sort by</label><select id="sortSel" style="flex:1"><option value="name">Name</option><option value="score">Score, highest first</option><option value="scan">Scan order</option></select></div>
+  <div id="stuList"></div>
+  <h3>Item analysis</h3>
+  <p class="mute">Percent of students who got each question right, and how many chose each letter. Discrimination compares the top and bottom 27% of the class: near zero or negative means the question did not separate strong from weak students.</p>
+  <div class="scroll"><table id="itemTbl"></table></div>
+</section>
+</main>
+
+<!-- corner fixer -->
+<div class="modal" id="cornerModal" hidden>
+  <h2>Drag the four dots onto the corner marks</h2>
+  <p class="mute">Put each dot on the inside corner of its ⌜ ⌝ ⌞ ⌟ bracket. If the sheet has no brackets, use the same four points you used when you added its layout, for example the four corners of the paper.</p>
+  <canvas id="cornerCanvas"></canvas>
+  <div class="sticky"><button id="cornerCancel">Cancel</button><button class="pri" id="cornerOk">Use these corners</button></div>
+</div>
+
+<!-- layout calibrator -->
+<div class="modal" id="calModal" hidden>
+  <h2>New sheet layout</h2>
+  <p id="calInfo"></p>
+  <canvas id="calCanvas"></canvas>
+  <label for="calOrder">Question numbers run</label>
+  <select id="calOrder"><option value="col">Down each column (1, 2, 3 … then the next column)</option><option value="row">Across each row</option></select>
+  <label for="calName">Name for this layout</label>
+  <input id="calName" placeholder="e.g. CUC 60-question sheet">
+  <div class="sticky"><button id="calCancel">Cancel</button><button class="pri" id="calOk">Save layout</button></div>
+</div>
+<input id="tplIn" type="file" accept="image/*" hidden>
+<input id="keyIn" type="file" accept="image/*" hidden>
+<div class="modal" id="helpModal" hidden>
+<div class="help">
+  <div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1;margin:0">How to use the scanner</h2><button id="helpClose">Close</button></div>
+  <nav class="helpnav" aria-label="Guide sections">
+    <a href="#h-start">Quick start</a><a href="#h-photo">Taking photos</a><a href="#h-colours">Reading the colours</a><a href="#h-fix">Fixing a sheet</a><a href="#h-names">Names</a><a href="#h-results">Results</a><a href="#h-layout">Other sheets</a><a href="#h-save">Saving</a><a href="#h-trouble">Problems</a>
+  </nav>
+
+  <h3 id="h-start">Quick start</h3>
+  <ol>
+    <li><b>Make an exam.</b> At the top, tap <b>New exam</b> (or use the one already there) and give it a name, for example "HSB Form 4 – Term 1".</li>
+    <li><b>Enter the answer key</b> on the <b>Key</b> tab. Type the letters in order, such as <code>BADCC ABDCA</code>. Spaces don't matter. Put a dash for any question you do not want marked.</li>
+    <li><b>Add the class list</b> on the same tab. Paste it, type it, or take a photo of a typed list.</li>
+    <li><b>Scan</b> on the <b>Scan</b> tab. Take a photo of each sheet, or photograph the whole stack first with your camera and choose all the photos at once.</li>
+    <li><b>Check each sheet</b>, tap the student's name, then tap <b>Save &amp; next</b>.</li>
+    <li><b>Download</b> everyone's results from the <b>Results</b> tab as a Word file.</li>
+  </ol>
+
+  <h3 id="h-photo">Taking good photos</h3>
+  <p>The scanner finds the four corner brackets ⌜ ⌝ ⌞ ⌟ printed around the answer grid, and uses them to straighten the photo. So the main rule is that <b>all four brackets must be in the photo</b>. After that, flat paper and even light make the marks easier to read.</p>
+  <p><b>Sheets with no brackets.</b> If it cannot find brackets, the scanner looks for the grid of printed bubbles instead and lines the sheet up using those. This needs the whole grid in the photo and a reasonably straight shot. If that also fails, it asks you to drag four dots by hand.</p>
+  <figure><div data-fig="photo"></div><figcaption>Top left: a good photo. The other three will either fail or need fixing by hand.</figcaption></figure>
+  <ul>
+    <li>Lay the sheet on a desk. A sheet held in the hand bends, and the bubbles near the bend can be misread.</li>
+    <li>Hold the phone straight above the sheet, not at a steep angle.</li>
+    <li>Watch for the shadow of your own phone and hand. Near a window is better than under one ceiling light.</li>
+    <li>You don't need to crop. Some desk around the sheet is fine.</li>
+  </ul>
+
+  <h3 id="h-colours">Reading the colours on a scanned sheet</h3>
+  <p>After each photo, you see the straightened sheet with the marking drawn on top of it. Each row shows what the scanner decided for that question.</p>
+  <figure><div data-fig="colours"></div><figcaption>The four things you will see on a sheet.</figcaption></figure>
+  <ul>
+    <li><b>Blue circle</b> on the student's bubble: they got it right.</li>
+    <li><b>Red circle</b> on the student's bubble: they got it wrong. The <b>dashed blue ring</b> shows the correct answer.</li>
+    <li><b>Only a dashed blue ring</b>: they left the question blank, and the ring shows the answer.</li>
+    <li><b>Amber band</b> across the row: the scanner is not sure. Look at it yourself. The list above the sheet ("Look again at: Q13 two answers …") names each one.</li>
+  </ul>
+  <p><b>Crossed-out answers.</b> Your sheet tells students to put an X over an answer they want to change. When the arms of the X stick out past the circle, the scanner sees the X and ignores that bubble. When the X stays inside the circle, it cannot tell a crossed-out bubble from a shaded one, so it marks the row amber for you to decide.</p>
+  <figure><div data-fig="cross"></div><figcaption>An X whose arms reach outside the circle is ignored. An X kept inside the circle is flagged for you.</figcaption></figure>
+
+  <h3 id="h-fix">Fixing a sheet</h3>
+  <p><b>Changing an answer.</b> Tap any bubble to change what the student chose. Tap the same bubble again to make the question blank. The score updates as you tap, and the amber band goes away once you have decided.</p>
+  <p><b>Fixing the corners.</b> If the scanner could not find all four brackets, or if the circles do not sit on the bubbles, it shows you the photo with four red dots. Drag each dot onto the inside corner of its bracket, then tap <b>Use these corners</b>. A red warning above the sheet also tells you when the circles do not line up. In that case, tap <b>Fix the corners</b> under the sheet.</p>
+  <figure><div data-fig="corners"></div><figcaption>Drag each red dot onto the inside corner of its bracket.</figcaption></figure>
+
+  <h3 id="h-names">Student names</h3>
+  <p>Under the picture of the NAME line, tap the student's name from your class list. Each name you use drops off the list for that exam, so the list gets shorter as you work through the stack. If you have a big list, type a few letters in the "Find a name" box to narrow it down. You can always type a name into the box yourself instead.</p>
+  <p class="claude-only"><b>In the Claude version</b>, Claude also reads the handwritten name and picks it from the list for you. Always glance at it, because messy handwriting can fool it. A name ending in "(?)" means Claude was unsure.</p>
+  <p><b>Getting the class list in.</b> Paste it from an email or spreadsheet, or tap <b>Read a class list from a photo</b> and photograph a typed list. Read through the result before you scan, because numbers, headings and odd letters sometimes creep in. <span class="standalone-only">The first time you read a photo, the scanner downloads its text-reading engine (about 3 MB), so you need internet for that step.</span></p>
+
+  <h3 id="h-results">Results and the Word file</h3>
+  <p>The <b>Results</b> tab lists every student with their score and the questions they got wrong. "<b>7: B → C</b>" means that for question 7 the student chose B, but the answer is C. "blank → A" means they left it empty. Tap <b>Edit</b> under a student to change their name or answers, or to delete the sheet.</p>
+  <p>If you change the answer key after scanning, every score is worked out again at once. So a wrong letter in the key is easy to put right.</p>
+  <p><b>Item analysis.</b> For each question you see the percent of students who got it right, how many chose each letter, and a discrimination figure. The discrimination compares the top 27% of the class (by total score) with the bottom 27%. For example, if 10 of the 12 strongest students got question 12 right but only 2 of the 12 weakest did, the discrimination is (10 − 2) ÷ 12 = 0.67, which is a question that separates well. A figure near zero, or negative, means the weak students did as well as the strong ones. That usually means the question is confusing, two options could be right, or the key itself is wrong.</p>
+  <p><b>Downloads.</b> The Word file has the summary, every student's result, the item analysis and the answer key, ready to edit or print. The spreadsheet file (.csv) opens in Excel or Google Sheets, with one row per student and one column per question.</p>
+
+  <h3 id="h-layout">Using a different answer sheet</h3>
+  <p>The scanner already knows the CUC 30-question sheet. For any other sheet with the same four corner brackets (for example a 60-question sheet, or one with A to E), go to the <b>Key</b> tab and tap <b>Add a sheet layout</b>. Photograph a clean, blank copy. The scanner finds the bubbles, draws a red circle on each one, and numbers them. Check that every bubble has a circle and that the blue numbers match the printed ones. If the sheet is numbered across the rows instead of down the columns, change that setting, then save. The new layout can then be chosen for any exam.</p>
+  <p><b>A sheet with no corner brackets.</b> When you add its layout, the scanner will ask you to drag four dots. Put them on the four corners of the paper. From then on, it finds those sheets by their bubbles, so you will not need to drag dots for each student. It is still worth adding brackets to any sheet you design yourself, because brackets are the most reliable.</p>
+
+  <h3 id="h-save">Where your work is saved</h3>
+  <p class="claude-only"><b>Claude version:</b> your exams and results are saved to your Claude account, so you can scan on your phone and download on your laptop.</p>
+  <p class="standalone-only"><b>Standalone version:</b> your exams and results are saved inside this browser on this device. They stay there when you close the page. However, clearing the browser's data, or using a different browser, will lose them.</p>
+  <p>In both versions, <b>Save a backup file</b> on the Key tab puts everything into one small file. Keep it after each marking session. To carry your work to another device, open that file there with <b>Open a backup file</b>. Nothing already on that device is lost: the two are combined.</p>
+
+  <h3 id="h-trouble">If something goes wrong</h3>
+  <ul>
+    <li><b>"Couldn't find the corners or the bubble grid."</b> A bracket is cut off, in shadow, or too blurred, and the bubbles could not be lined up either. Drag the dots by hand, or take the photo again.</li>
+    <li><b>The circles are shifted off the bubbles.</b> The paper was curled or the phone was at a steep angle. Tap <b>Fix the corners</b>, or flatten the sheet and take the photo again.</li>
+    <li><b>Lots of amber "faint mark" rows.</b> The student shaded very lightly. Check those rows by eye. Darker pencil, or a photo in better light, fixes it.</li>
+    <li><b>Everything is marked wrong.</b> Check the answer key on the Key tab, and that the exam uses the right sheet layout.</li>
+    <li><b>A sheet was saved twice or for the wrong student.</b> On the Results tab, tap <b>Edit</b> under it, then delete it or change the name.</li>
+  </ul>
+  <p style="margin-top:24px"><button id="helpClose2" class="pri" style="width:100%">Close the guide</button></p>
+</div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// OMR core: pure functions on grayscale images {w,h,d:Uint8Array}. No DOM.
+const OMR = (() => {
+  function toGray(rgba, w, h) {
+    const d = new Uint8Array(w * h);
+    for (let i = 0, j = 0; i < d.length; i++, j += 4) d[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8;
+    return { w, h, d };
+  }
+
+  // area-average downscale
+  function shrink(g, maxSide) {
+    const s = Math.min(1, maxSide / Math.max(g.w, g.h));
+    if (s === 1) return { g, s: 1 };
+    const w = Math.round(g.w * s), h = Math.round(g.h * s), d = new Uint8Array(w * h);
+    const fx = g.w / w, fy = g.h / h;
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.floor(y * fy), y1 = Math.max(y0 + 1, Math.floor((y + 1) * fy));
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.floor(x * fx), x1 = Math.max(x0 + 1, Math.floor((x + 1) * fx));
+        let t = 0, n = 0;
+        for (let yy = y0; yy < y1; yy++) { const o = yy * g.w; for (let xx = x0; xx < x1; xx++) { t += g.d[o + xx]; n++; } }
+        d[y * w + x] = t / n;
+      }
+    }
+    return { g: { w, h, d }, s: w / g.w };
+  }
+
+  // adaptive threshold: ink where pixel is clearly darker than its neighbourhood
+  function binarize(g, win, C) {
+    const { w, h, d } = g, W1 = w + 1;
+    const I = new Float64Array(W1 * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let row = 0;
+      for (let x = 0; x < w; x++) { row += d[y * w + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+    }
+    const r = win >> 1, b = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+        const sum = I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0];
+        const mean = sum / ((y1 - y0) * (x1 - x0));
+        b[y * w + x] = d[y * w + x] < mean - C ? 1 : 0;
+      }
+    }
+    return b;
+  }
+
+  function components(b, w, h) {
+    const lab = new Int32Array(w * h), stack = new Int32Array(w * h), comps = [];
+    let id = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (!b[i] || lab[i]) continue;
+      id++; let sp = 0; stack[sp++] = i; lab[i] = id;
+      let n = 0, minx = w, miny = h, maxx = 0, maxy = 0, sx = 0, sy = 0;
+      while (sp) {
+        const p = stack[--sp], x = p % w, y = (p - x) / w;
+        n++; sx += x; sy += y;
+        if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy; if (ny < 0 || ny >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx; if (nx < 0 || nx >= w) continue;
+            const q = ny * w + nx;
+            if (b[q] && !lab[q]) { lab[q] = id; stack[sp++] = q; }
+          }
+        }
+      }
+      comps.push({ id, n, minx, miny, maxx, maxy, bw: maxx - minx + 1, bh: maxy - miny + 1, cx: sx / n, cy: sy / n });
+    }
+    return { lab, comps };
+  }
+
+  function grid3(c, lab, w) {
+    const g = new Array(9).fill(0), a = new Array(9).fill(0);
+    for (let y = c.miny; y <= c.maxy; y++) {
+      const gy = Math.min(2, Math.floor(3 * (y - c.miny) / c.bh));
+      for (let x = c.minx; x <= c.maxx; x++) {
+        const k = Math.min(2, Math.floor(3 * (x - c.minx) / c.bw)) + 3 * gy;
+        a[k]++; if (lab[y * w + x] === c.id) g[k]++;
+      }
+    }
+    return g.map((v, i) => v / a[i]);
+  }
+
+  const LPAT = {
+    tl: [[0, 1, 2, 3, 6], [4, 5, 7, 8]], tr: [[0, 1, 2, 5, 8], [3, 4, 6, 7]],
+    bl: [[0, 3, 6, 7, 8], [1, 2, 4, 5]], br: [[2, 5, 6, 7, 8], [0, 1, 3, 4]],
+  };
+
+  // Find the four L-shaped corner brackets. Returns {tl,tr,bl,br} as [x,y] in g's pixels, or null.
+  function findCorners(gFull) {
+    const { g, s } = shrink(gFull, 1000);
+    const { w, h } = g, m = Math.min(w, h);
+    const b = binarize(g, (Math.round(m / 10) | 1), 14);
+    const { lab, comps } = components(b, w, h);
+    const cand = { tl: [], tr: [], bl: [], br: [] };
+    for (const c of comps) {
+      if (c.bw < 0.025 * m || c.bh < 0.025 * m || c.bw > 0.3 * m || c.bh > 0.3 * m) continue;
+      if (c.minx === 0 || c.miny === 0 || c.maxx === w - 1 || c.maxy === h - 1) continue;
+      const ar = c.bw / c.bh; if (ar < 0.4 || ar > 2.5) continue;
+      const f = grid3(c, lab, w);
+      for (const k in LPAT) {
+        const [ink, empty] = LPAT[k];
+        if (ink.every(i => f[i] > 0.08) && empty.every(i => f[i] < 0.03)) {
+          const pt = { tl: [c.minx, c.miny], tr: [c.maxx, c.miny], bl: [c.minx, c.maxy], br: [c.maxx, c.maxy] }[k];
+          cand[k].push({ pt, c });
+        }
+      }
+    }
+    const corner = { tl: [0, 0], tr: [w, 0], bl: [0, h], br: [w, h] };
+    const out = {};
+    for (const k in cand) {
+      if (!cand[k].length) return null;
+      cand[k].sort((A, B) => Math.hypot(A.pt[0] - corner[k][0], A.pt[1] - corner[k][1]) - Math.hypot(B.pt[0] - corner[k][0], B.pt[1] - corner[k][1]));
+      out[k] = [cand[k][0].pt[0] / s, cand[k][0].pt[1] / s];
+    }
+    // sanity: quad must be sensible
+    const top = out.tr[0] - out.tl[0], bot = out.br[0] - out.bl[0], lef = out.bl[1] - out.tl[1], rig = out.br[1] - out.tr[1];
+    if (top < 0.2 * gFull.w || bot < 0.2 * gFull.w || lef < 0.2 * gFull.h * 0.5 || rig < 0.2 * gFull.h * 0.5) return null;
+    return out;
+  }
+
+  // homography mapping (u,v) in dst rect -> (x,y) in src, from 4 point pairs
+  function homography(srcPts, dstPts) {
+    const A = [], B = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = srcPts[i], [u, v] = dstPts[i];
+      A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); B.push(x);
+      A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); B.push(y);
+    }
+    // gaussian elimination
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+      [A[i], A[p]] = [A[p], A[i]]; [B[i], B[p]] = [B[p], B[i]];
+      for (let r = i + 1; r < n; r++) {
+        const f = A[r][i] / A[i][i];
+        for (let c = i; c < n; c++) A[r][c] -= f * A[i][c];
+        B[r] -= f * B[i];
+      }
+    }
+    const X = new Array(n);
+    for (let i = n - 1; i >= 0; i--) { let t = B[i]; for (let c = i + 1; c < n; c++) t -= A[i][c] * X[c]; X[i] = t / A[i][i]; }
+    return [...X, 1];
+  }
+  const project = (H, u, v) => { const z = H[6] * u + H[7] * v + H[8]; return [(H[0] * u + H[1] * v + H[2]) / z, (H[3] * u + H[4] * v + H[5]) / z]; };
+
+  // warp the region inside the corners to a W x round(W*aspect) image
+  function warp(g, corners, W, aspect) {
+    const Hh = Math.round(W * aspect);
+    const H = homography([corners.tl, corners.tr, corners.br, corners.bl], [[0, 0], [W, 0], [W, Hh], [0, Hh]]);
+    const d = new Uint8Array(W * Hh);
+    for (let v = 0; v < Hh; v++) for (let u = 0; u < W; u++) {
+      const [x, y] = project(H, u + 0.5, v + 0.5);
+      const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
+      if (x0 < 0 || y0 < 0 || x0 + 1 >= g.w || y0 + 1 >= g.h) { d[v * W + u] = 255; continue; }
+      const i = y0 * g.w + x0;
+      d[v * W + u] = (g.d[i] * (1 - fx) + g.d[i + 1] * fx) * (1 - fy) + (g.d[i + g.w] * (1 - fx) + g.d[i + g.w + 1] * fx) * fy;
+    }
+    return { w: W, h: Hh, d };
+  }
+
+  // estimate aspect ratio (height/width) of the bracket frame from the detected quad
+  function quadAspect(c) {
+    const wTop = Math.hypot(c.tr[0] - c.tl[0], c.tr[1] - c.tl[1]), wBot = Math.hypot(c.br[0] - c.bl[0], c.br[1] - c.bl[1]);
+    const hL = Math.hypot(c.bl[0] - c.tl[0], c.bl[1] - c.tl[1]), hR = Math.hypot(c.br[0] - c.tr[0], c.br[1] - c.tr[1]);
+    return (hL + hR) / (wTop + wBot);
+  }
+
+  const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+
+  // Find the bubble grid on a warped blank (or key) sheet. Returns template body or {error}.
+  function calibrate(wg) {
+    const W = wg.w;
+    const b = binarize(wg, (Math.round(W / 12) | 1), 12);
+    const { lab, comps } = components(b, wg.w, wg.h);
+    let cand = comps.filter(c => {
+      if (c.bw < 0.012 * W || c.bw > 0.07 * W || c.bh < 0.012 * W || c.bh > 0.07 * W) return false;
+      const ar = c.bw / c.bh; if (ar < 0.75 || ar > 1.33) return false;
+      const f = c.n / (c.bw * c.bh); if (f < 0.12 || f > 0.9) return false;
+      // ring-ish: ink near the outline, centre region lighter (letter allowed)
+      return true;
+    }).map(c => ({ x: c.minx + c.bw / 2, y: c.miny + c.bh / 2, sz: (c.bw + c.bh) / 2 }));
+    if (cand.length < 8) return { error: 'Could not find bubbles' };
+    // rows
+    const out = tryGrid(cand);
+    if (out.error) return out;
+    return out;
+  }
+
+  function tryGrid(cand) {
+    // size mode: try clustering around each plausible size, keep the best grid
+    const sizes = [...new Set(cand.map(c => Math.round(c.sz)))].sort((a, b) => a - b);
+    let best = null;
+    for (const sz of sizes) {
+      const set = cand.filter(c => Math.abs(c.sz - sz) <= Math.max(2, 0.2 * sz));
+      if (set.length < 8) continue;
+      const g = gridFrom(set, sz);
+      if (g && (!best || g.count > best.count)) best = g;
+    }
+    return best || { error: 'Could not find a regular grid of bubbles' };
+  }
+
+  function gridFrom(set, sz) {
+    set = [...set].sort((a, b) => a.y - b.y);
+    const rows = [];
+    for (const c of set) {
+      const r = rows.find(r => Math.abs(r.y - c.y) < 0.45 * sz);
+      if (r) { r.items.push(c); r.y = r.items.reduce((t, i) => t + i.y, 0) / r.items.length; } else rows.push({ y: c.y, items: [c] });
+    }
+    const gaps = [];
+    for (const r of rows) { r.items.sort((a, b) => a.x - b.x); for (let i = 1; i < r.items.length; i++) { const gp = r.items[i].x - r.items[i - 1].x; if (gp > 0.9 * sz && gp < 2.2 * sz) gaps.push(gp); } }
+    if (gaps.length < 4) return null;
+    const sp = median(gaps);
+    const blocks = [];
+    for (const r of rows) {
+      let cur = [r.items[0]];
+      for (let i = 1; i < r.items.length; i++) {
+        const gp = r.items[i].x - r.items[i - 1].x;
+        if (Math.abs(gp - sp) < 0.25 * sp) cur.push(r.items[i]);
+        else { blocks.push(cur); cur = [r.items[i]]; }
+      }
+      blocks.push(cur);
+    }
+    const lens = {}; for (const bl of blocks) if (bl.length >= 2 && bl.length <= 6) lens[bl.length] = (lens[bl.length] || 0) + 1;
+    const k = +Object.keys(lens).sort((a, b) => lens[b] - lens[a])[0];
+    if (!k) return null;
+    const kb = blocks.filter(bl => bl.length === k);
+    // columns by first-x
+    // single-linkage on x: a column may drift sideways a little from top to bottom (curled page, tilt)
+    const cols = [];
+    let prevX = -1e9;
+    for (const bl of kb.sort((a, b) => a[0].x - b[0].x)) {
+      if (cols.length && bl[0].x - prevX < 1.5 * sz) cols[cols.length - 1].blocks.push(bl);
+      else cols.push({ blocks: [bl] });
+      prevX = bl[0].x;
+    }
+    cols.forEach(c => c.x = c.blocks.reduce((t, b) => t + b[0].x, 0) / c.blocks.length);
+    let good = cols.filter(c => c.blocks.length >= 3);
+    // keep the longest evenly spaced run in each column
+    good = good.map(c => {
+      const bs = c.blocks.sort((a, b) => a[0].y - b[0].y);
+      const dg = []; for (let i = 1; i < bs.length; i++) dg.push(bs[i][0].y - bs[i - 1][0].y);
+      const md = median(dg);
+      let runs = [[bs[0]]];
+      for (let i = 1; i < bs.length; i++) {
+        const q = dg[i - 1] / md, ok = q < 1.6 || (q < 2.6 && Math.abs(q - Math.round(q)) < 0.25);
+        if (ok) runs[runs.length - 1].push(bs[i]); else runs.push([bs[i]]);
+      }
+      runs.sort((a, b) => b.length - a.length);
+      const run = runs[0];
+      run.forEach(b => b.ri = Math.round((b[0].y - run[0][0].y) / md));
+      return { x: c.x, blocks: run, md };
+    }).filter(c => c.blocks.length >= 3).sort((a, b) => a.x - b.x);
+    if (!good.length) return null;
+    const qs = [];
+    for (const c of good) for (const bl of c.blocks) qs.push(bl.map(o => [o.x, o.y]));
+
+    return { count: qs.length, k, sz, sp, rowSp: median(good.map(c => c.md).filter(Boolean)), qs, cols: good.length,
+      lattice: good.map(c => c.blocks.map(b => ({ ri: b.ri, pts: b.map(o => [o.ox ?? o.x, o.oy ?? o.y]) }))) };
+  }
+
+  // Build a template object from calibrate() output, normalised by warped width W
+  function makeTemplate(cal, W, aspect, name) {
+    const q = cal.qs.map(opts => opts.map(([x, y]) => [+(x / W).toFixed(5), +(y / W).toFixed(5)]));
+    const firstY = Math.min(...q.map(o => o[0][1]));
+    return {
+      name, aspect: +aspect.toFixed(4), r: +((cal.sz / 2) / W).toFixed(5), opts: cal.k, q,
+      nameBox: [0.02, 0, 0.96, Math.max(0.08, Math.min(0.3, firstY - 0.06))],
+    };
+  }
+
+  // Read answers from a warped sheet using a template.
+  function read(wg, T) {
+    const W = wg.w, r = T.r * W, d = wg.d;
+    const px = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= wg.w || y >= wg.h) return 255; return d[y * wg.w + x]; };
+    const ringPts = 24, ang = [...Array(ringPts)].map((_, i) => [Math.cos(i * 2 * Math.PI / ringPts), Math.sin(i * 2 * Math.PI / ringPts)]);
+    const ring = (cx, cy, rr) => { let t = 0; for (const [c, s] of ang) t += 255 - px(cx + rr * c, cy + rr * s); return t / ringPts; };
+    const disk = [];
+    const step = Math.max(1, r / 6);
+    for (let y = -0.62 * r; y <= 0.62 * r; y += step) for (let x = -0.62 * r; x <= 0.62 * r; x += step) if (x * x + y * y <= 0.62 * 0.62 * r * r) disk.push([x, y]);
+    const res = [];
+    const S = Math.max(2, Math.round(0.7 * r));
+    let prev = [0, 0];
+    for (let qi = 0; qi < T.q.length; qi++) {
+      const opts = T.q[qi].map(([x, y]) => [x * W, y * W]);
+      // align: search offset maximising ring contrast, starting near the previous question's offset
+      let best = -1e9, off = [0, 0];
+      for (const base of [prev, [0, 0]]) for (let dy = -S; dy <= S; dy += 1) for (let dx = -S; dx <= S; dx += 1) {
+        if (Math.hypot(base[0] + dx, base[1] + dy) > 1.1 * r) continue; // never drift a whole bubble sideways
+        let sc = 0;
+        for (const [x, y] of opts) sc += ring(x + base[0] + dx, y + base[1] + dy, 0.9 * r) - ring(x + base[0] + dx, y + base[1] + dy, 1.5 * r);
+        if (sc > best) { best = sc; off = [base[0] + dx, base[1] + dy]; }
+      }
+      prev = off;
+      // local paper level
+      const xs = opts.map(o => o[0]), ys = opts.map(o => o[1]);
+      const vals = [];
+      for (let y = Math.min(...ys) - 1.6 * r; y <= Math.max(...ys) + 1.6 * r; y += 2) for (let x = Math.min(...xs) - 1.6 * r; x <= Math.max(...xs) + 1.6 * r; x += 2) vals.push(px(x + off[0], y + off[1]));
+      vals.sort((a, b) => a - b);
+      const paper = Math.max(60, vals[Math.floor(vals.length * 0.85)]);
+      const fills = opts.map(([x, y]) => {
+        let t = 0; for (const [a, b] of disk) t += Math.max(0, paper - px(x + off[0] + a, y + off[1] + b)) / paper;
+        return t / disk.length;
+      });
+      res.push({ ring: best / opts.length, fills, paper, pos: opts.map(([x, y]) => [x + off[0], y + off[1]]) });
+    }
+    // subtract each option position's empty level (printed letters differ: B and D carry more ink than C)
+    const k = T.q[0].length, pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) * p)]; };
+    const baseK = [...Array(k)].map((_, j) => pct(res.map(q => q.fills[j] ?? 0), 0.25));
+    for (const q of res) q.adj = q.fills.map((f, j) => f - baseK[j]);
+    const all = res.flatMap(q => q.adj);
+    const hi = pct(all, 0.92);
+    const thr = Math.max(0.09, 0.42 * hi);
+    // X detector: ink on the diagonals just outside the circle (the arms of an X stick out)
+    const diag = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [a / Math.SQRT2, b / Math.SQRT2]);
+    const xScore = (cx, cy, paper) => {
+      let hits = 0;
+      for (const [a, b] of diag) {
+        let m = 0; for (let t = 1.12; t <= 1.42; t += 0.1) m = Math.max(m, (paper - px(cx + a * t * r, cy + b * t * r)) / paper);
+        if (m > 0.3) hits++;
+      }
+      return hits;
+    };
+    const answers = [], flags = [];
+    for (const q of res) {
+      const idx = q.adj.map((f, i) => [f, i]).sort((a, b) => b[0] - a[0]);
+      const [f1, i1] = idx[0], [f2] = idx[1];
+      let marked = idx.filter(([f]) => f > thr);
+      if (marked.length > 1) {
+        const crossed = marked.filter(([, i]) => xScore(q.pos[i][0], q.pos[i][1], q.paper) >= 3);
+        const kept = marked.filter(m => !crossed.includes(m));
+        if (crossed.length && kept.length === 1) { answers.push(kept[0][1]); flags.push('crossed'); continue; }
+      }
+      if (marked.length === 0) {
+        answers.push(null);
+        flags.push(f1 > 0.6 * thr ? 'faint' : '');
+      } else if (marked.length === 1) {
+        answers.push(i1);
+        flags.push(f1 < 1.3 * thr ? 'faint' : '');
+      } else if (f1 >= 1.8 * f2) { answers.push(i1); flags.push('check'); }
+      else { answers.push('*'); flags.push('multi'); }
+    }
+    return { quality: res.reduce((t, q) => t + q.ring, 0) / res.length, answers, flags, pos: res.map(q => q.pos), fills: res.map(q => q.adj.map(v => +v.toFixed(3))), r, thr };
+  }
+
+  // least-squares homography src -> dst (n >= 4 point pairs), computed in a normalised frame
+  function fitH(src, dst) {
+    const K = 1000, M = [...Array(8)].map(() => Array(9).fill(0));
+    for (let i = 0; i < src.length; i++) {
+      const u = src[i][0] / K, v = src[i][1] / K, x = dst[i][0] / K, y = dst[i][1] / K;
+      for (const r of [[u, v, 1, 0, 0, 0, -u * x, -v * x, x], [0, 0, 0, u, v, 1, -u * y, -v * y, y]])
+        for (let a = 0; a < 8; a++) { for (let c = 0; c < 8; c++) M[a][c] += r[a] * r[c]; M[a][8] += r[a] * r[8]; }
+    }
+    for (let i = 0; i < 8; i++) {
+      let p = i; for (let r = i + 1; r < 8; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+      [M[i], M[p]] = [M[p], M[i]];
+      if (Math.abs(M[i][i]) < 1e-12) return null;
+      for (let r = i + 1; r < 8; r++) { const f = M[r][i] / M[i][i]; for (let c = i; c < 9; c++) M[r][c] -= f * M[i][c]; }
+    }
+    const h = Array(8);
+    for (let i = 7; i >= 0; i--) { let t = M[i][8]; for (let c = i + 1; c < 8; c++) t -= M[i][c] * h[c]; h[i] = t / M[i][i]; }
+    return (u, v) => { u /= K; v /= K; const z = h[6] * u + h[7] * v + 1; return [K * (h[0] * u + h[1] * v + h[2]) / z, K * (h[3] * u + h[4] * v + h[5]) / z]; };
+  }
+
+  // No corner brackets? Find the printed bubble grid itself and fit the template onto it.
+  // Returns frame corners {tl,tr,bl,br} in gFull pixels, or null.
+  function gridCorners(gFull, T, W = 1000) {
+    const { g, s } = shrink(gFull, 1400);
+    const m = Math.min(g.w, g.h);
+    const b = binarize(g, (Math.round(m / 10) | 1), 12);
+    const { comps } = components(b, g.w, g.h);
+    const cand = comps.filter(c => {
+      if (c.bw < 0.008 * m || c.bh < 0.008 * m || c.bw > 0.08 * m || c.bh > 0.08 * m) return false;
+      const ar = c.bw / c.bh; if (ar < 0.7 || ar > 1.43) return false;
+      const f = c.n / (c.bw * c.bh); return f > 0.12 && f < 0.92;
+    }).map(c => ({ x: c.minx + c.bw / 2, y: c.miny + c.bh / 2, sz: (c.bw + c.bh) / 2 }));
+    if (cand.length < 12) return null;
+    // layout columns
+    const firsts = T.q.map((o, i) => ({ i, x: o[0][0], y: o[0][1] })).sort((p, q) => p.x - q.x);
+    const tcols = [];
+    for (const f of firsts) { const c = tcols.find(c => Math.abs(c.x - f.x) < 2 * T.r); if (c) c.items.push(f); else tcols.push({ x: f.x, items: [f] }); }
+    tcols.sort((p, q) => p.x - q.x).forEach(c => c.items.sort((p, q) => p.y - q.y));
+    // 1. straighten: the angle at which the most bubbles line up in the right number of columns
+    let best = null;
+    for (let a = -15; a <= 15.01; a += 1.5) {
+      const t = a * Math.PI / 180, co = Math.cos(t), si = Math.sin(t);
+      const gr = tryGrid(cand.map(c => ({ x: c.x * co + c.y * si, y: -c.x * si + c.y * co, sz: c.sz, ox: c.x, oy: c.y })));
+      if (gr.error || gr.k !== T.q[0].length) continue;
+      const score = gr.count + (gr.cols === tcols.length ? 1000 : 0);
+      if (!best || score > best.score) best = { ...gr, a, score };
+    }
+    if (!best || best.count < 0.3 * T.q.length) return null;
+    // 2. pair found rows/columns with the layout's rows/columns
+    const k = T.q[0].length;
+    const L = best.lattice;
+    if (L.length !== tcols.length) return null;
+    const offs = L.map((col, ci) => { const span = col[col.length - 1].ri + 1, free = tcols[ci].items.length - span; return free < 0 ? null : Math.min(free, 3); });
+    if (offs.some(o => o == null)) return null;
+    let bestFit = null;
+    const combo = Array(L.length).fill(0);
+    const tryCombo = () => {
+      const src = [], dst = [];
+      L.forEach((col, ci) => col.forEach(bl => {
+        const tq = tcols[ci].items[bl.ri + combo[ci]]; if (!tq) return;
+        bl.pts.forEach((p, j) => { src.push([T.q[tq.i][j][0] * W, T.q[tq.i][j][1] * W]); dst.push(p); });
+      }));
+      if (src.length < 8) return;
+      const H = fitH(src, dst); if (!H) return;
+      let e = 0; src.forEach((p, i) => { const q = H(p[0], p[1]); e += Math.hypot(q[0] - dst[i][0], q[1] - dst[i][1]); });
+      e /= src.length;
+      if (!bestFit || e < bestFit.e) bestFit = { e, H };
+    };
+    const walk = ci => { if (ci === L.length) return tryCombo(); for (let o = 0; o <= offs[ci]; o++) { combo[ci] = o; walk(ci + 1); } };
+    walk(0);
+    if (!bestFit || bestFit.e > 0.25 * best.sp) return null;
+    // 3. refine using every bubble that sits where the fit says it should
+    const tp = T.q.flat().map(([x, y]) => [x * W, y * W]);
+    const pool = cand.filter(c => Math.abs(c.sz - best.sz) < 0.45 * best.sz);
+    let map = bestFit.H, n = 0;
+    for (let it = 0; it < 3; it++) {
+      const src = [], dst = [];
+      for (const [tx, ty] of tp) {
+        const [px, py] = map(tx, ty);
+        let bd = 0.35 * best.sp, bc = null;
+        for (const c of pool) { const d = Math.hypot(c.x - px, c.y - py); if (d < bd) { bd = d; bc = c; } }
+        if (bc) { src.push([tx, ty]); dst.push([bc.x, bc.y]); }
+      }
+      if (src.length < 8) break;
+      n = src.length;
+      const H = fitH(src, dst); if (!H) break;
+      map = H;
+    }
+    if (n < 0.55 * tp.length) return null;
+    const Hh = W * T.aspect, inv = 1 / s;
+    const P = (x, y) => map(x, y).map(v => v * inv);
+    return { tl: P(0, 0), tr: P(W, 0), br: P(W, Hh), bl: P(0, Hh), matched: n / tp.length };
+  }
+
+  return { gridCorners, toGray, shrink, binarize, components, findCorners, homography, project, warp, quadAspect, calibrate, makeTemplate, read };
+})();
+if (typeof module !== 'undefined') module.exports = OMR;
+
+</script>
+<script>
+{
+const BUILTIN = {"name":"CUC 30","aspect":1.5733,"r":0.017,"opts":4,"q":[[[0.1515,0.723],[0.1935,0.724],[0.234,0.725],[0.274,0.726]],[[0.152,0.799],[0.194,0.8],[0.234,0.801],[0.275,0.8015]],[[0.152,0.874],[0.194,0.8755],[0.235,0.8765],[0.275,0.877]],[[0.1515,0.95],[0.1945,0.951],[0.234,0.9515],[0.275,0.952]],[[0.1515,1.0255],[0.194,1.026],[0.234,1.0265],[0.275,1.0265]],[[0.152,1.1015],[0.1935,1.1015],[0.2345,1.101],[0.275,1.1015]],[[0.1515,1.177],[0.1935,1.1765],[0.234,1.1765],[0.2745,1.1765]],[[0.151,1.253],[0.1935,1.2525],[0.234,1.252],[0.274,1.252]],[[0.1515,1.329],[0.1935,1.328],[0.233,1.3275],[0.274,1.327]],[[0.1515,1.4055],[0.1935,1.405],[0.2335,1.404],[0.274,1.404]],[[0.4685,0.7285],[0.5075,0.7295],[0.5465,0.729],[0.5875,0.7285]],[[0.468,0.8045],[0.5075,0.8045],[0.547,0.8045],[0.587,0.8045]],[[0.4685,0.879],[0.5075,0.8795],[0.5465,0.8795],[0.5865,0.879]],[[0.4685,0.9535],[0.508,0.9535],[0.547,0.954],[0.587,0.9545]],[[0.469,1.0275],[0.508,1.028],[0.5465,1.0285],[0.5875,1.0285]],[[0.4685,1.102],[0.508,1.1025],[0.5475,1.103],[0.5875,1.1035]],[[0.4685,1.1765],[0.5085,1.1765],[0.5475,1.177],[0.5875,1.1775]],[[0.4685,1.252],[0.5085,1.2525],[0.5475,1.2525],[0.588,1.253]],[[0.4685,1.327],[0.508,1.3275],[0.548,1.328],[0.588,1.3285]],[[0.4685,1.403],[0.5075,1.403],[0.5475,1.404],[0.588,1.404]],[[0.784,0.727],[0.825,0.726],[0.867,0.725],[0.9095,0.725]],[[0.784,0.803],[0.825,0.8025],[0.867,0.802],[0.9095,0.801]],[[0.784,0.879],[0.825,0.879],[0.8665,0.879],[0.9095,0.8785]],[[0.784,0.955],[0.825,0.955],[0.867,0.955],[0.9095,0.955]],[[0.784,1.0305],[0.8255,1.0305],[0.867,1.0305],[0.9095,1.031]],[[0.7845,1.1055],[0.8255,1.106],[0.867,1.1065],[0.9095,1.107]],[[0.7845,1.1805],[0.8255,1.181],[0.867,1.182],[0.9095,1.182]],[[0.785,1.257],[0.8255,1.2575],[0.867,1.258],[0.9095,1.2585]],[[0.785,1.3325],[0.826,1.333],[0.8675,1.334],[0.9095,1.335]],[[0.7855,1.4085],[0.826,1.41],[0.8675,1.4105],[0.91,1.4115]]],"nameBox":[0.27,0.08,0.7,0.095]};
+const LET = 'ABCDEFGH';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid8 = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const AL = a => a == null ? 'blank' : a === '*' ? 'two answers' : LET[a];
+
+// ---------- state & storage ----------
+const S = { exams: {}, tpls: {}, results: {}, cur: null };
+const LS = 'omr-scanner-v1';
+const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
+try { const v = JSON.parse(localStorage.getItem(LS) || 'null'); if (v) Object.assign(S, v); } catch (e) {}
+
+let db = null, uid = null;
+const chains = {};
+const P = { exam: id => `data/users/${uid}/exam-${id}`, tpl: id => `data/users/${uid}/tpl-${id}`, res: (e, r) => `data/users/${uid}/exam-${e}/results/${r}` };
+const clean = o => { const c = {}; for (const k in o) if (k[0] !== '_') c[k] = o[k]; return c; };
+function dbSet(path, obj) {
+  if (!db) return;
+  chains[path] = (chains[path] || Promise.resolve()).then(() => db.doc(path).set(clean(obj))).catch(e => {
+    if (e && e.code === 'quota_exceeded') toast('Cloud storage is full. Results are still kept on this device.');
+  });
+}
+function dbDel(path) { if (!db) return; chains[path] = (chains[path] || Promise.resolve()).then(() => db.doc(path).delete()).catch(() => {}); }
+
+const saveExam = e => { e.ts = Date.now(); S.exams[e.id] = e; lsSave(); dbSet(P.exam(e.id), { kind: 'exam', ...e }); };
+const saveTpl = t => { t.ts = Date.now(); S.tpls[t.id] = t; lsSave(); dbSet(P.tpl(t.id), { kind: 'tpl', ...t }); };
+const saveRes = (eid, r) => {
+  r.ts = Date.now();
+  const list = S.results[eid] || (S.results[eid] = []);
+  const i = list.findIndex(x => x.id === r.id); if (i < 0) list.push(r); else list[i] = r;
+  lsSave(); dbSet(P.res(eid, r.id), clean(r));
+};
+const delRes = (eid, rid) => { S.results[eid] = (S.results[eid] || []).filter(r => r.id !== rid); lsSave(); dbDel(P.res(eid, rid)); };
+
+const setSync = t => { $('#sync').textContent = t; };
+(async () => {
+  try {
+    if (!window.claude || !claude.use) return;
+    const [d, u] = await Promise.all([claude.use('db'), claude.use('user')]);
+    if (!d || !u) return;
+    const id = await u.id(); if (!id) return;
+    db = d; uid = id;
+    const timer = setTimeout(() => setSync('Saved on this device (your Claude account is not reachable yet)'), 10000);
+    const snap = await db.collection(`data/users/${uid}`).get();
+    clearTimeout(timer);
+    const seen = new Set();
+    for (const doc of snap.docs) {
+      const v = { ...doc.data() }; const kind = v.kind; delete v.kind;
+      if (kind === 'exam') { if (!S.exams[v.id] || (S.exams[v.id].ts || 0) <= (v.ts || 0)) S.exams[v.id] = v; seen.add('e' + v.id); }
+      if (kind === 'tpl') { if (!S.tpls[v.id] || (S.tpls[v.id].ts || 0) <= (v.ts || 0)) S.tpls[v.id] = v; seen.add('t' + v.id); }
+    }
+    for (const e of Object.values(S.exams)) if (!seen.has('e' + e.id)) dbSet(P.exam(e.id), { kind: 'exam', ...e });
+    for (const t of Object.values(S.tpls)) if (!seen.has('t' + t.id)) dbSet(P.tpl(t.id), { kind: 'tpl', ...t });
+    for (const e of Object.values(S.exams)) {
+      const rs = await db.collection(P.exam(e.id) + '/results').get();
+      const local = S.results[e.id] || [], byId = {};
+      for (const r of local) byId[r.id] = r;
+      for (const d2 of rs.docs) { const r = d2.data(); if (!byId[r.id] || (byId[r.id].ts || 0) <= (r.ts || 0)) byId[r.id] = { ...r }; }
+      const remoteIds = new Set(rs.docs.map(x => x.id));
+      for (const r of local) if (!remoteIds.has(r.id)) dbSet(P.res(e.id, r.id), clean(r));
+      S.results[e.id] = Object.values(byId);
+    }
+    lsSave(); renderAll();
+    setSync('Saved to your Claude account — open it on any device');
+  } catch (e) { setSync('Saved on this device'); }
+})();
+
+// ---------- helpers ----------
+const tplList = () => [BUILTIN, ...Object.values(S.tpls)];
+const tplOf = ex => tplList().find(t => t.id === ex?.tpl) || BUILTIN;
+const exam = () => S.exams[S.cur];
+const results = () => S.results[S.cur] || [];
+function toast(t, ms = 3500) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, ms); }
+function score(ex, r) {
+  let s = 0, n = 0; const wrong = [];
+  (ex.key || []).forEach((k, i) => { if (k == null) return; n++; const a = r.ans[i]; if (a === k) s++; else wrong.push({ q: i + 1, got: a, key: k }); });
+  return { s, n, wrong, pct: n ? Math.round(100 * s / n) : 0 };
+}
+function newExam(name) {
+  const e = { id: uid8(), name: name || 'Untitled exam', tpl: BUILTIN.id, key: Array(BUILTIN.q.length).fill(null), roster: '', created: Date.now() };
+  saveExam(e); S.cur = e.id; lsSave(); return e;
+}
+if (!Object.keys(S.exams).length) newExam('HSB Form 4 – Term 1');
+if (!S.exams[S.cur]) S.cur = Object.keys(S.exams)[0];
+
+// ---------- tabs ----------
+let tab = 'scan';
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  for (const k of ['exam', 'scan', 'results']) $('#tab-' + k).hidden = k !== t;
+  if (t === 'results') renderResults();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------- exam tab ----------
+function renderExamSel() {
+  const sel = $('#examSel');
+  sel.innerHTML = Object.values(S.exams).sort((a, b) => (b.created || 0) - (a.created || 0))
+    .map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${(S.results[e.id] || []).length})</option>`).join('');
+  sel.value = S.cur;
+}
+$('#examSel').onchange = e => { S.cur = e.target.value; lsSave(); renderAll(); };
+$('#newExamBtn').onclick = () => { newExam('New exam'); renderAll(); showTab('exam'); $('#exName').focus(); $('#exName').select(); };
+
+function renderExam() {
+  const ex = exam(), T = tplOf(ex);
+  if (document.activeElement !== $('#exName')) $('#exName').value = ex.name;
+  $('#exTpl').innerHTML = tplList().map(t => `<option value="${esc(t.id)}">${esc(t.name)} — ${t.q.length} questions</option>`).join('');
+  $('#exTpl').value = T.id;
+  if (document.activeElement !== $('#roster')) $('#roster').value = ex.roster || '';
+  if (document.activeElement !== $('#keyText')) $('#keyText').value = keyToText(ex.key);
+  renderKeyGrid();
+}
+const keyToText = key => key.map(k => k == null ? '-' : LET[k]).join('').replace(/-+$/, '').replace(/(.{5})/g, '$1 ').trim();
+function renderKeyGrid() {
+  const ex = exam(), T = tplOf(ex), k = T.opts;
+  $('#keyGrid').innerHTML = ex.key.map((a, i) => `<div class="kq"><b>${i + 1}</b>${[...Array(k)].map((_, j) => `<button data-q="${i}" data-o="${j}" class="${a === j ? 'on' : ''}" aria-label="Question ${i + 1} ${LET[j]}">${LET[j]}</button>`).join('')}</div>`).join('');
+  const set = ex.key.filter(x => x != null).length;
+  $('#keyInfo').textContent = set === ex.key.length ? `Key complete: all ${set} questions will be marked.` :
+    `${set} of ${ex.key.length} questions have an answer. ${ex.key.length - set ? 'Questions with no answer are not marked.' : ''}`;
+}
+let examTimer;
+const touchExam = () => { clearTimeout(examTimer); examTimer = setTimeout(() => { saveExam(exam()); renderExamSel(); }, 700); };
+$('#exName').oninput = e => { exam().name = e.target.value; touchExam(); };
+$('#roster').oninput = e => { exam().roster = e.target.value; touchExam(); };
+$('#exTpl').onchange = e => {
+  const ex = exam(), T = tplList().find(t => t.id === e.target.value);
+  if (results().length) toast('Note: sheets already scanned keep their answers.');
+  ex.tpl = T.id; ex.key = Array.from({ length: T.q.length }, (_, i) => ex.key[i] ?? null).map(k => k != null && k < T.opts ? k : null);
+  saveExam(ex); renderExam();
+};
+$('#keyText').oninput = e => {
+  const ex = exam(), T = tplOf(ex);
+  const chars = e.target.value.toUpperCase().replace(/[\s,.;]/g, '').split('');
+  ex.key = ex.key.map((_, i) => { const c = chars[i]; const j = c ? LET.indexOf(c) : -1; return j >= 0 && j < T.opts ? j : null; });
+  renderKeyGrid(); touchExam();
+};
+$('#keyGrid').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const ex = exam(), q = +b.dataset.q, o = +b.dataset.o;
+  ex.key[q] = ex.key[q] === o ? null : o;
+  $('#keyText').value = keyToText(ex.key); renderKeyGrid(); touchExam();
+};
+let delArm = 0;
+$('#delExamBtn').onclick = () => {
+  if (Date.now() - delArm > 4000) { delArm = Date.now(); $('#delExamBtn').textContent = 'Tap again to delete'; setTimeout(() => $('#delExamBtn').textContent = 'Delete exam', 4000); return; }
+  const id = S.cur;
+  for (const r of S.results[id] || []) dbDel(P.res(id, r.id));
+  dbDel(P.exam(id)); delete S.exams[id]; delete S.results[id];
+  if (!Object.keys(S.exams).length) newExam('New exam');
+  S.cur = Object.keys(S.exams)[0]; lsSave(); renderAll(); toast('Exam deleted.');
+};
+
+// ---------- image loading ----------
+async function loadPhoto(file, max = 1600) {
+  let src;
+  try { src = await createImageBitmap(file); }
+  catch (e) {
+    src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); });
+  }
+  const W0 = src.width || src.naturalWidth, H0 = src.height || src.naturalHeight;
+  const s = Math.min(1, max / Math.max(W0, H0));
+  const c = document.createElement('canvas'); c.width = Math.round(W0 * s); c.height = Math.round(H0 * s);
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(src, 0, 0, c.width, c.height);
+  const id = ctx.getImageData(0, 0, c.width, c.height);
+  return { g: OMR.toGray(id.data, c.width, c.height), photo: c };
+}
+function grayCanvas(g) {
+  const c = document.createElement('canvas'); c.width = g.w; c.height = g.h;
+  const ctx = c.getContext('2d'), id = ctx.createImageData(g.w, g.h);
+  for (let i = 0; i < g.d.length; i++) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = g.d[i]; id.data[i * 4 + 3] = 255; }
+  ctx.putImageData(id, 0, 0); return c;
+}
+function cropName(wgCanvas, T) {
+  const W = wgCanvas.width, [x, y, w, h] = T.nameBox;
+  const sw = Math.round(w * W), sh = Math.round(h * W);
+  const big = document.createElement('canvas'); big.width = sw; big.height = sh;
+  big.getContext('2d').drawImage(wgCanvas, x * W, y * W, sw, sh, 0, 0, sw, sh);
+  const th = document.createElement('canvas'); th.width = 360; th.height = Math.round(360 * sh / sw);
+  th.getContext('2d').drawImage(big, 0, 0, th.width, th.height);
+  return { big, thumb: th.toDataURL('image/jpeg', 0.7) };
+}
+
+// ---------- corner fixer ----------
+let cornerCb = null, cornerPts = null, cornerImg = null, dragK = null;
+function openCorners(photo, pts, cb) {
+  cornerImg = photo; cornerCb = cb;
+  const w = photo.width, h = photo.height;
+  cornerPts = pts ? JSON.parse(JSON.stringify(pts)) : { tl: [w * .15, h * .15], tr: [w * .85, h * .15], bl: [w * .15, h * .85], br: [w * .85, h * .85] };
+  const c = $('#cornerCanvas'); c.width = w; c.height = h;
+  $('#cornerModal').hidden = false; drawCorners();
+}
+function drawCorners() {
+  const c = $('#cornerCanvas'), ctx = c.getContext('2d');
+  ctx.drawImage(cornerImg, 0, 0);
+  const R = c.width / 40, P4 = ['tl', 'tr', 'br', 'bl'];
+  ctx.strokeStyle = 'rgba(215,38,61,.9)'; ctx.lineWidth = R / 4; ctx.beginPath();
+  P4.forEach((k, i) => ctx[i ? 'lineTo' : 'moveTo'](...cornerPts[k])); ctx.closePath(); ctx.stroke();
+  for (const k of P4) { ctx.beginPath(); ctx.arc(...cornerPts[k], R, 0, 7); ctx.fillStyle = 'rgba(215,38,61,.35)'; ctx.fill(); ctx.lineWidth = R / 5; ctx.stroke(); }
+}
+const cPos = e => { const c = $('#cornerCanvas'), b = c.getBoundingClientRect(); return [(e.clientX - b.left) * c.width / b.width, (e.clientY - b.top) * c.height / b.height]; };
+$('#cornerCanvas').onpointerdown = e => {
+  const p = cPos(e); let best = null, bd = 1e9;
+  for (const k in cornerPts) { const d = Math.hypot(cornerPts[k][0] - p[0], cornerPts[k][1] - p[1]); if (d < bd) { bd = d; best = k; } }
+  dragK = best; $('#cornerCanvas').setPointerCapture(e.pointerId); cornerPts[dragK] = p; drawCorners();
+};
+$('#cornerCanvas').onpointermove = e => { if (!dragK) return; cornerPts[dragK] = cPos(e); drawCorners(); };
+$('#cornerCanvas').onpointerup = () => { dragK = null; };
+$('#cornerCancel').onclick = () => { $('#cornerModal').hidden = true; const cb = cornerCb; cornerCb = null; cb && cb(null); };
+$('#cornerOk').onclick = () => { $('#cornerModal').hidden = true; const cb = cornerCb; cornerCb = null; cb && cb(cornerPts); };
+
+// ---------- scanning ----------
+let queue = [], cur = null, busy = false;
+const AI = { on: true };
+$('#aiNames').onchange = e => AI.on = e.target.checked;
+function onFiles(list) {
+  const files = [...list].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
+  if (!files.length) return;
+  const ex = exam();
+  if (!ex.key.some(k => k != null)) toast('No answer key yet — sheets will be read, and marked once you add the key.', 4500);
+  queue.push(...files); updateStatus();
+  if (!cur && !busy) next();
+}
+$('#camIn').onchange = e => { onFiles(e.target.files); e.target.value = ''; };
+$('#pickIn').onchange = e => { onFiles(e.target.files); e.target.value = ''; };
+function updateStatus(msg) {
+  const n = queue.length;
+  $('#scanStatus').textContent = msg || (cur ? (n ? `${n} more photo${n > 1 ? 's' : ''} waiting.` : '') : (results().length ? `${results().length} sheet${results().length > 1 ? 's' : ''} saved for this exam.` : ''));
+}
+async function next() {
+  cur = null; $('#review').hidden = true; $('#scanIntro').hidden = false;
+  const f = queue.shift();
+  if (!f) { updateStatus(); return; }
+  busy = true; updateStatus('Reading the sheet…');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const { g, photo } = await loadPhoto(f);
+    let corners = OMR.findCorners(g), how = 'brackets';
+    if (!corners) { corners = OMR.gridCorners(g, tplOf(exam())); how = 'bubbles'; }
+    cur = { g, photo, corners, auto: true, how };
+    if (!corners) {
+      busy = false;
+      toast("Couldn't find the corners or the bubble grid. Drag the dots onto the corners.", 5000);
+      openCorners(photo, null, pts => { if (!pts) return next(); cur.corners = pts; cur.auto = false; finishScan(); });
+      return;
+    }
+    finishScan();
+  } catch (e) { toast('That photo could not be opened.'); busy = false; next(); }
+}
+function finishScan(prevRes) {
+  const ex = exam(), T = tplOf(ex);
+  cur.wg = OMR.warp(cur.g, cur.corners, 1000, T.aspect);
+  cur.rd = OMR.read(cur.wg, T);
+  if (cur.auto && cur.rd.quality < 50) {
+    // the first method lined up badly: try the other one and keep whichever fits better
+    const alt = cur.how === 'brackets' ? OMR.gridCorners(cur.g, T) : OMR.findCorners(cur.g);
+    if (alt) {
+      const wg2 = OMR.warp(cur.g, alt, 1000, T.aspect), rd2 = OMR.read(wg2, T);
+      if (rd2.quality > cur.rd.quality) { cur.corners = alt; cur.wg = wg2; cur.rd = rd2; cur.how = cur.how === 'brackets' ? 'bubbles' : 'brackets'; }
+    }
+    cur.auto = false;
+  }
+  if (cur.how === 'bubbles' && !prevRes) toast('No corner brackets found, so the sheet was lined up using its bubbles.', 2500);
+  cur.base = grayCanvas(cur.wg);
+  const nm = cropName(cur.base, T);
+  const n = results().length + 1;
+  cur.res = prevRes ? { ...prevRes, ans: [...cur.rd.answers], flags: [...cur.rd.flags] } :
+    { id: uid8(), name: '', ans: [...cur.rd.answers], flags: [...cur.rd.flags], img: nm.thumb, n, ts: Date.now() };
+  cur.res.img = nm.thumb;
+  busy = false;
+  $('#scanIntro').hidden = true; $('#review').hidden = false;
+  $('#nameImg').src = nm.thumb;
+  $('#stuName').value = cur.res.name;
+  $('#pickFilter').value = ''; renderPicks();
+  const c = $('#sheet'); c.width = cur.wg.w; c.height = cur.wg.h;
+  drawSheet(); updateStatus();
+  if (!cur.res.name) readName(cur.res, nm.big);
+  window.scrollTo({ top: 0 });
+}
+function drawSheet() {
+  if (!cur) return;
+  const ex = exam(), c = $('#sheet'), ctx = c.getContext('2d'), rd = cur.rd, r = rd.r, res = cur.res;
+  ctx.drawImage(cur.base, 0, 0);
+  const RED = '#d7263d', BLUE = '#1f4fd1', AMB = '#e39b00', GREY = '#6b7280';
+  rd.pos.forEach((opts, i) => {
+    const a = res.ans[i], k = ex.key[i], f = res.flags[i];
+    if (f) {
+      const x0 = opts[0][0] - 1.6 * r, x1 = opts[opts.length - 1][0] + 1.6 * r, y0 = opts[0][1] - 1.6 * r;
+      ctx.fillStyle = 'rgba(227,155,0,.22)'; ctx.strokeStyle = AMB; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0 - 2.2 * r, y0, x1 - x0 + 2.2 * r, 3.2 * r, r) : ctx.rect(x0 - 2.2 * r, y0, x1 - x0 + 2.2 * r, 3.2 * r); ctx.fill(); ctx.stroke();
+    }
+    const ring = (j, col, fill, dash, rr = 1.08) => {
+      ctx.beginPath(); ctx.arc(opts[j][0], opts[j][1], rr * r, 0, 7);
+      ctx.setLineDash(dash ? [6, 5] : []); ctx.lineWidth = dash ? 3.5 : 4.5; ctx.strokeStyle = col; ctx.stroke(); ctx.setLineDash([]);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    };
+    if (a === '*') {
+      rd.fills[i].forEach((v, j) => { if (v > rd.thr) ring(j, RED, 'rgba(215,38,61,.25)'); });
+    } else if (a != null) {
+      if (k == null) ring(a, GREY, 'rgba(107,114,128,.3)');
+      else if (a === k) ring(a, BLUE, 'rgba(31,79,209,.3)');
+      else ring(a, RED, 'rgba(215,38,61,.3)');
+    }
+    if (k != null && a !== k) ring(k, BLUE, null, true, 1.35);
+  });
+  const sc = score(ex, res);
+  $('#score').innerHTML = ex.key.some(x => x != null) ? `${sc.s}/${sc.n}<small>${sc.pct}%</small>` : `–<small>no key yet</small>`;
+  const names = { faint: 'faint mark', multi: 'two answers', check: 'two marks — check', crossed: 'crossed-out answer — check' };
+  const fl = res.flags.map((f, i) => f ? `<span class="chip">Q${i + 1}: ${names[f] || f}</span>` : '').join('');
+  const warn = cur.rd.quality < 50 ? `<p class="chip" style="border-color:var(--red);border-radius:10px;width:100%;padding:8px 12px">The circles don't line up with the bubbles, so this mark is not reliable. Tap <b>Fix the corners</b> below the sheet.</p>` : '';
+  $('#chips').innerHTML = warn + (fl ? `<span class="mute" style="align-self:center">Look again at:</span>${fl}` : '');
+}
+$('#sheet').onclick = e => {
+  if (!cur) return;
+  const c = $('#sheet'), b = c.getBoundingClientRect();
+  const x = (e.clientX - b.left) * c.width / b.width, y = (e.clientY - b.top) * c.height / b.height;
+  let best = null, bd = 1e9;
+  cur.rd.pos.forEach((opts, i) => opts.forEach(([px, py], j) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = [i, j]; } }));
+  if (!best || bd > 1.8 * cur.rd.r) return;
+  const [i, j] = best;
+  cur.res.ans[i] = cur.res.ans[i] === j ? null : j;
+  cur.res.flags[i] = '';
+  drawSheet();
+};
+$('#stuName').oninput = e => { if (cur) { cur.res.name = e.target.value; cur.res._typed = true; } };
+$('#saveBtn').onclick = () => {
+  if (!cur) return;
+  const res = cur.res;
+  if (!res.name.trim()) res.name = res._reading ? '' : `Student ${res.n}`;
+  res._saved = true; saveRes(S.cur, res); renderExamSel();
+  toast(`Saved ${res.name || 'sheet ' + res.n}.`, 1800);
+  next();
+};
+$('#skipBtn').onclick = () => next();
+$('#fixCornersBtn').onclick = () => { if (!cur) return; const prev = cur.res; openCorners(cur.photo, cur.corners, pts => { if (!pts) return; cur.corners = pts; cur.auto = false; cur.how = 'hand'; finishScan(prev); }); };
+
+// Claude reads the handwritten name
+async function readName(res, bigCanvas) {
+  if (!AI.on || !window.claude) return;
+  let sample;
+  try { sample = await claude.use('sample'); } catch (e) { return; }
+  if (!sample) { AI.on = false; return; }
+  try { const lim = await sample.limits(); if (!lim || !lim.images) return; } catch (e) { return; }
+  res._reading = true;
+  if (cur && cur.res === res) $('#stuName').placeholder = 'Claude is reading the name…';
+  try {
+    const blob = await new Promise(ok => bigCanvas.toBlob(ok, 'image/jpeg', 0.85));
+    const roster = (exam().roster || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const prompt = `This image is the NAME line cut from a secondary-school multiple-choice answer sheet in Trinidad and Tobago. Read the student's handwritten name.
+${roster.length ? `Class list (if the handwriting fits one of these names, answer with that name exactly as spelt in the list):\n${roster.join('\n')}\n` : ''}Reply with JSON only, no other text: {"name": "<the name>", "sure": true or false}. If nothing is written or it is unreadable, use "" for the name.`;
+    const out = await sample(prompt, { images: [blob], modelTier: 'quick' });
+    const m = (out.text || '').match(/\{[\s\S]*\}/);
+    const j = m ? JSON.parse(m[0]) : null;
+    const nm = j && typeof j.name === 'string' ? j.name.trim().slice(0, 80) : '';
+    if (nm && !res._typed) {
+      res.name = nm + (j.sure === false ? ' (?)' : '');
+      if (cur && cur.res === res) { $('#stuName').value = res.name; renderPicks(); }
+    }
+  } catch (e) {
+    if (e && (e.code === 'not_granted')) { AI.on = false; $('#aiNames').checked = false; }
+  }
+  res._reading = false;
+  if (cur && cur.res === res) $('#stuName').placeholder = 'Type the name';
+  if (res._saved) { if (!res.name) res.name = `Student ${res.n}`; saveRes(S.cur, res); if (tab === 'results') renderResults(); }
+}
+
+// ---------- key scanning ----------
+$('#scanKeyBtn').onclick = () => $('#keyIn').click();
+$('#keyIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const ex = exam(), T = tplOf(ex);
+  const go = (g, corners) => {
+    const rd = OMR.read(OMR.warp(g, corners, 1000, T.aspect), T);
+    ex.key = rd.answers.map(a => typeof a === 'number' ? a : null);
+    saveExam(ex); renderExam();
+    const unclear = rd.answers.map((a, i) => (a == null || a === '*' || rd.flags[i]) ? i + 1 : 0).filter(Boolean);
+    toast(unclear.length ? `Key read. Please check question${unclear.length > 1 ? 's' : ''} ${unclear.join(', ')}.` : 'Key read from the sheet. Check it below.', 6000);
+  };
+  const { g, photo } = await loadPhoto(f);
+  const c = OMR.findCorners(g) || OMR.gridCorners(g, T);
+  if (c) go(g, c); else openCorners(photo, null, pts => pts && go(g, pts));
+};
+
+// ---------- new layout (calibration) ----------
+let cal = null;
+$('#addTplBtn').onclick = () => $('#tplIn').click();
+$('#tplIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const { g, photo } = await loadPhoto(f, 2000);
+  const go = corners => {
+    const aspect = OMR.quadAspect(corners);
+    const wg = OMR.warp(g, corners, 1000, aspect);
+    const c = OMR.calibrate(wg);
+    if (c.error) { toast("Couldn't find a grid of bubbles. Try a sharper, straight-on photo of a blank sheet.", 6000); return; }
+    cal = { wg, c, aspect, base: grayCanvas(wg) };
+    $('#calName').value = `${c.count}-question sheet (${LET.slice(0, c.k).split('').join('–').replace(/–.*–/, '–')})`;
+    $('#calOrder').value = 'col';
+    drawCal(); $('#calModal').hidden = false; window.scrollTo(0, 0);
+  };
+  const c = OMR.findCorners(g);
+  if (c) go(c); else openCorners(photo, null, pts => pts && go(pts));
+};
+function orderQs(qs, mode) {
+  if (mode === 'col') return qs;
+  return [...qs].sort((a, b) => Math.abs(a[0][1] - b[0][1]) < 10 ? a[0][0] - b[0][0] : a[0][1] - b[0][1]);
+}
+function drawCal() {
+  const { c, base } = cal, cv = $('#calCanvas'), ctx = cv.getContext('2d');
+  cv.width = base.width; cv.height = base.height; ctx.drawImage(base, 0, 0);
+  const qs = orderQs(c.qs, $('#calOrder').value);
+  ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  qs.forEach((opts, i) => {
+    opts.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, c.sz / 2 + 2, 0, 7); ctx.strokeStyle = '#d7263d'; ctx.lineWidth = 3; ctx.stroke(); });
+    ctx.fillStyle = '#1f4fd1'; ctx.fillText(i + 1, opts[0][0] - c.sz * 0.75, opts[0][1]);
+  });
+  $('#calInfo').textContent = `Found ${c.count} questions with ${c.k} choices (${LET.slice(0, c.k).split('').join(', ')}) in ${c.cols} column${c.cols > 1 ? 's' : ''}. Every bubble should have a red circle, and the blue numbers should match the printed ones.`;
+}
+$('#calOrder').onchange = drawCal;
+$('#calCancel').onclick = () => { $('#calModal').hidden = true; cal = null; };
+$('#calOk').onclick = () => {
+  const c = { ...cal.c, qs: orderQs(cal.c.qs, $('#calOrder').value) };
+  const t = OMR.makeTemplate(c, 1000, cal.aspect, $('#calName').value.trim() || `${c.count}-question sheet`);
+  t.id = 'tpl' + uid8(); saveTpl(t);
+  const ex = exam(); ex.tpl = t.id; ex.key = Array.from({ length: t.q.length }, (_, i) => ex.key[i] != null && ex.key[i] < t.opts ? ex.key[i] : null);
+  saveExam(ex); $('#calModal').hidden = true; cal = null; renderExam(); toast('Layout saved and chosen for this exam.');
+};
+
+// ---------- results ----------
+function sortedResults() {
+  const ex = exam(), m = $('#sortSel').value, list = [...results()];
+  if (m === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (m === 'score') list.sort((a, b) => score(ex, b).s - score(ex, a).s || a.name.localeCompare(b.name));
+  else list.sort((a, b) => (a.n || 0) - (b.n || 0));
+  return list;
+}
+function itemStats() {
+  const ex = exam(), T = tplOf(ex), list = results();
+  const ranked = [...list].sort((a, b) => score(ex, b).s - score(ex, a).s);
+  const g = Math.max(1, Math.round(list.length * 0.27));
+  const top = ranked.slice(0, g), bot = ranked.slice(-g);
+  return ex.key.map((k, i) => {
+    const counts = Array(T.opts).fill(0); let blank = 0, right = 0;
+    for (const r of list) { const a = r.ans[i]; if (typeof a === 'number') counts[a]++; else blank++; if (a === k) right++; }
+    const D = list.length >= 6 && k != null ? (top.filter(r => r.ans[i] === k).length - bot.filter(r => r.ans[i] === k).length) / g : null;
+    return { q: i + 1, k, counts, blank, p: list.length && k != null ? right / list.length : null, D };
+  });
+}
+function renderResults() {
+  const ex = exam(), list = results(), T = tplOf(ex);
+  $('#resTitle').textContent = `Results — ${ex.name}`;
+  const scores = list.map(r => score(ex, r));
+  const n = scores[0]?.n || ex.key.filter(k => k != null).length;
+  const avg = scores.length ? scores.reduce((t, s) => t + s.s, 0) / scores.length : 0;
+  $('#stats').innerHTML = [
+    [list.length, 'sheets scanned'],
+    [scores.length ? `${avg.toFixed(1)}` : '–', `average out of ${n}`],
+    [scores.length ? Math.max(...scores.map(s => s.s)) : '–', 'highest'],
+    [scores.length ? Math.min(...scores.map(s => s.s)) : '–', 'lowest'],
+  ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  if (!list.length) { $('#stuList').innerHTML = '<p class="mute" style="margin-top:14px">No sheets scanned for this exam yet. Go to Scan to start.</p>'; $('#itemTbl').innerHTML = ''; return; }
+  $('#stuList').innerHTML = sortedResults().map(r => {
+    const sc = score(ex, r);
+    const wrong = sc.wrong.map(w => `<em>${w.q}</em> ${AL(w.got)}→${LET[w.key]}`).join(', ');
+    return `<div class="stu" data-id="${esc(r.id)}">
+      <div class="top"><strong>${esc(r.name)}</strong><span class="sc">${sc.s}/${sc.n}</span></div>
+      <div class="wrong">${sc.wrong.length ? 'Wrong: ' + wrong : (sc.n ? 'All correct.' : 'No key yet.')}</div>
+      <details><summary class="mute" style="cursor:pointer;padding:6px 0">Edit</summary>
+        ${r.img ? `<img src="${esc(r.img)}" alt="Name as written">` : ''}
+        <input class="rename" value="${esc(r.name)}" aria-label="Name">
+        <div class="keygrid">${r.ans.map((a, i) => `<div class="kq"><b>${i + 1}</b>${[...Array(T.opts)].map((_, j) => `<button data-q="${i}" data-o="${j}" class="${a === j ? 'on' : ''}">${LET[j]}</button>`).join('')}</div>`).join('')}</div>
+        <p><button class="del">Delete this sheet</button></p>
+      </details></div>`;
+  }).join('');
+  const st = itemStats();
+  $('#itemTbl').innerHTML = `<tr><th>Q</th><th>Answer</th><th>% right</th>${LET.slice(0, T.opts).split('').map(l => `<th>${l}</th>`).join('')}<th>Blank</th><th>Discrim.</th></tr>` +
+    st.map(s => `<tr><td>${s.q}</td><td>${s.k == null ? '–' : LET[s.k]}</td><td class="${s.p != null && s.p < 0.4 ? 'low' : ''}">${s.p == null ? '–' : Math.round(100 * s.p) + '%'}</td>${s.counts.map((c, j) => `<td style="${j === s.k ? 'font-weight:700' : ''}">${c}</td>`).join('')}<td>${s.blank}</td><td class="${s.D != null && s.D < 0.2 ? 'low' : ''}">${s.D == null ? '–' : s.D.toFixed(2)}</td></tr>`).join('');
+}
+$('#sortSel').onchange = renderResults;
+$('#stuList').addEventListener('click', e => {
+  const box = e.target.closest('.stu'); if (!box) return;
+  const r = results().find(x => x.id === box.dataset.id); if (!r) return;
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.classList.contains('del')) {
+    if (b.dataset.arm) { delRes(S.cur, r.id); renderResults(); renderExamSel(); toast('Sheet deleted.'); }
+    else { b.dataset.arm = 1; b.textContent = 'Tap again to delete'; }
+    return;
+  }
+  if (b.dataset.q != null) {
+    const q = +b.dataset.q, o = +b.dataset.o; r.ans[q] = r.ans[q] === o ? null : o;
+    saveRes(S.cur, r);
+    b.parentElement.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', r.ans[q] === j));
+    const sc = score(exam(), r);
+    box.querySelector('.sc').textContent = `${sc.s}/${sc.n}`;
+    box.querySelector('.wrong').innerHTML = sc.wrong.length ? 'Wrong: ' + sc.wrong.map(w => `<em>${w.q}</em> ${AL(w.got)}→${LET[w.key]}`).join(', ') : 'All correct.';
+  }
+});
+$('#stuList').addEventListener('change', e => {
+  if (!e.target.classList.contains('rename')) return;
+  const box = e.target.closest('.stu'), r = results().find(x => x.id === box.dataset.id);
+  r.name = e.target.value.trim() || r.name; saveRes(S.cur, r); box.querySelector('strong').textContent = r.name;
+});
+
+// ---------- exports ----------
+const fname = ext => `${(exam().name || 'Exam').replace(/[\u2012-\u2015]/g, '-').replace(/[^\w .,()'&+-]+/g, '-').replace(/\s+/g, ' ').trim()} results.${ext}`;
+function exportRows() {
+  const ex = exam();
+  return sortedResults().map(r => ({ r, sc: score(ex, r) }));
+}
+function makeTxt() {
+  const ex = exam(), rows = exportRows(), st = itemStats();
+  const out = [`${ex.name} — results`, `Scanned sheets: ${rows.length}.  Marked out of ${rows[0]?.sc.n ?? 0}.`, `Answer key: ${keyToText(ex.key)}`, ''];
+  for (const { r, sc } of rows) {
+    out.push(`${r.name}: ${sc.s}/${sc.n} (${sc.pct}%)`);
+    out.push(sc.wrong.length ? '   Wrong: ' + sc.wrong.map(w => `Q${w.q} chose ${AL(w.got)}, answer ${LET[w.key]}`).join('; ') : '   All correct.');
+  }
+  out.push('', 'Item analysis (Q, answer, % right, discrimination)');
+  for (const s of st) if (s.k != null) out.push(`Q${s.q}  ${LET[s.k]}  ${s.p == null ? '-' : Math.round(100 * s.p) + '%'}  ${s.D == null ? '-' : s.D.toFixed(2)}`);
+  return out.join('\r\n');
+}
+function makeCsv() {
+  const ex = exam(), rows = exportRows(), q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const head = ['Name', 'Score', 'Out of', 'Percent', 'Wrong (question: chose → answer)', ...ex.key.map((_, i) => 'Q' + (i + 1))];
+  const lines = [head.map(q).join(',')];
+  for (const { r, sc } of rows) lines.push([r.name, sc.s, sc.n, sc.pct, sc.wrong.map(w => `${w.q}: ${AL(w.got)}→${LET[w.key]}`).join('; '), ...r.ans.map(a => a == null ? '' : a === '*' ? '*' : LET[a])].map(q).join(','));
+  lines.push(['Answer key', '', '', '', '', ...ex.key.map(k => k == null ? '' : LET[k])].map(q).join(','));
+  return '﻿' + lines.join('\r\n');
+}
+// minimal .docx writer (store-only zip)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0, cenSize = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), d = enc.encode(f.text), crc = crc32(d);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(12, 33, true); h.setUint32(14, crc, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, d);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(14, 33, true); c.setUint32(16, crc, true); c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    cen.push(new Uint8Array(c.buffer), nm); cenSize += 46 + nm.length; off += 30 + nm.length + d.length;
+  }
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cenSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)]);
+}
+function makeDocx() {
+  const ex = exam(), rows = exportRows(), st = itemStats(), T = tplOf(ex);
+  const x = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}${o.sz ? `<w:sz w:val="${o.sz}"/>` : ''}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+  const para = (content, style, o = {}) => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${o.align ? `<w:jc w:val="${o.align}"/>` : ''}<w:spacing w:after="${o.after ?? 80}"/></w:pPr>${typeof content === 'string' ? run(content, o) : content.join('')}</w:p>`;
+  const cell = (content, w, o = {}) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>` : ''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/>${o.align ? `<w:jc w:val="${o.align}"/>` : ''}</w:pPr>${Array.isArray(content) ? content.join('') : run(content, o)}</w:p></w:tc>`;
+  const table = (widths, head, body) => `<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFC4CC"/>`).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>
+    <w:tr><w:trPr><w:tblHeader/></w:trPr>${head.map((h, i) => cell(h, widths[i], { b: true, fill: 'E8EAEE', align: i > 1 ? 'center' : undefined })).join('')}</w:tr>
+    ${body.map(r => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map((c, i) => cell(c.t ?? c, widths[i], { ...c, align: c.align })).join('')}</w:tr>`).join('')}</w:tbl>`;
+  const scores = rows.map(r => r.sc.s), n = rows[0]?.sc.n ?? ex.key.filter(k => k != null).length;
+  const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+  const body = [];
+  body.push(para(ex.name, 'Title'));
+  body.push(para(`Multiple-choice results · ${T.name} · ${new Date().toLocaleDateString('en-TT', { day: 'numeric', month: 'long', year: 'numeric' })}`, null, { color: '5B616E' }));
+  body.push(para([run('Sheets scanned: ', { b: true }), run(`${rows.length}    `), run('Marked out of: ', { b: true }), run(`${n}    `), run('Average: ', { b: true }), run(`${avg.toFixed(1)} (${n ? Math.round(100 * avg / n) : 0}%)    `), run('Highest: ', { b: true }), run(`${scores.length ? Math.max(...scores) : '-'}    `), run('Lowest: ', { b: true }), run(`${scores.length ? Math.min(...scores) : '-'}`)], null, { after: 200 }));
+  body.push(para('Student results', 'Heading1'));
+  body.push(para('In the last column, "7: B → C" means that for question 7 the student chose B, but the answer is C.', null, { color: '5B616E', after: 120 }));
+  body.push(table([500, 3100, 1000, 800, 4680], ['#', 'Name', 'Score', '%', 'Wrong answers (question: chose → answer)'],
+    rows.map(({ r, sc }, i) => [{ t: String(i + 1) }, { t: r.name, b: true }, { t: `${sc.s}/${sc.n}`, align: 'center' }, { t: `${sc.pct}%`, align: 'center', color: sc.pct < 50 ? 'C8102E' : undefined }, { t: sc.wrong.length ? sc.wrong.map(w => `${w.q}: ${AL(w.got)} → ${LET[w.key]}`).join(';  ') : 'All correct' }])));
+  body.push(para('', null));
+  body.push(para('Item analysis', 'Heading1'));
+  body.push(para('"% right" is the share of students who chose the correct answer (below 40% is shown in red). The letter columns count how many students chose each option; the correct one is in bold. Discrimination compares the top and bottom 27% of the class by total score: 0.3 or more is good, below 0.2 (in red) means the question did not separate stronger from weaker students and is worth reviewing.', null, { color: '5B616E', after: 120 }));
+  const ow = Math.floor(4480 / (T.opts + 1));
+  body.push(table([700, 1000, 1300, ...Array(T.opts).fill(ow), ow, 2600 - 0], ['Q', 'Answer', '% right', ...LET.slice(0, T.opts).split(''), 'Blank', 'Discrimination'],
+    st.map(s => [{ t: String(s.q) }, { t: s.k == null ? '–' : LET[s.k], align: 'center' }, { t: s.p == null ? '–' : Math.round(100 * s.p) + '%', align: 'center', color: s.p != null && s.p < 0.4 ? 'C8102E' : undefined, b: s.p != null && s.p < 0.4 }, ...s.counts.map((c, j) => ({ t: String(c), align: 'center', b: j === s.k })), { t: String(s.blank), align: 'center' }, { t: s.D == null ? '–' : s.D.toFixed(2), align: 'center', color: s.D != null && s.D < 0.2 ? 'C8102E' : undefined }])));
+  body.push(para('', null));
+  body.push(para('Answer key', 'Heading1'));
+  body.push(para(ex.key.map((k, i) => `${i + 1} ${k == null ? '–' : LET[k]}`).join('    ')));
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="en-TT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:rPr><w:b/><w:sz w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style></w:styles>`;
+  return zip([
+    { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+    { name: 'word/_rels/document.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'word/document.xml', text: doc },
+    { name: 'word/styles.xml', text: styles },
+  ]);
+}
+window.__omrExport = { makeDocx, makeCsv, makeTxt };
+// save a file: Claude's download prompt inside Claude, a normal browser download elsewhere
+async function saveFile(name, data) {
+  if (window.claude && window.claude.use) {
+    let dl = null;
+    try { dl = await claude.use('downloads'); } catch (e) {}
+    if (!dl) return false;
+    try { await dl.save({ filename: name, data }); return true; }
+    catch (e) {
+      if (e && e.code === 'declined') return true;
+      if (e && e.code === 'rate_limited') { toast('One moment, then try again.'); return true; }
+      return false;
+    }
+  }
+  const ext = name.split('.').pop().toLowerCase();
+  const mime = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', csv: 'text/csv;charset=utf-8', json: 'application/json', txt: 'text/plain;charset=utf-8' }[ext] || 'application/octet-stream';
+  const blob = new Blob([data], { type: mime });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return true;
+}
+document.querySelectorAll('[data-exp]').forEach(b => b.onclick = async () => {
+  if (!results().length) { toast('Scan some sheets first.'); return; }
+  const kind = b.dataset.exp;
+  const data = kind === 'docx' ? makeDocx() : kind === 'csv' ? makeCsv() : makeTxt();
+  if (await saveFile(fname(kind), data)) return;
+  $('#expFallback').hidden = false;
+  $('#expText').value = kind === 'csv' ? makeCsv().slice(1) : makeTxt();
+  toast("This view can't save files. Copy the text below instead.");
+});
+$('#copyBtn').onclick = async () => { try { await navigator.clipboard.writeText($('#expText').value); toast('Copied.'); } catch (e) { $('#expText').select(); toast('Select all and copy.'); } };
+
+
+// ================= additions: mode, help, names, class list, backup =================
+const HAS_CLAUDE = !!(window.claude && window.claude.use);
+document.body.classList.add(HAS_CLAUDE ? 'mode-claude' : 'mode-standalone');
+if (!HAS_CLAUDE) { AI.on = false; $('#aiRow').hidden = true; setSync('Saved in this browser on this device. Use a backup file to move it.'); }
+
+// ---- help guide ----
+const openHelp = () => { renderFigs(); $('#helpModal').hidden = false; $('#helpModal').scrollTop = 0; };
+document.querySelectorAll('.openHelp').forEach(b => b.onclick = openHelp);
+$('#helpClose').onclick = $('#helpClose2').onclick = () => { $('#helpModal').hidden = true; };
+document.querySelector('.helpnav').onclick = e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); const t = document.getElementById(a.getAttribute('href').slice(1)); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+let figsDone = false;
+function renderFigs() {
+  if (figsDone) return; figsDone = true;
+  const INK = '#16181d', RED = '#d7263d', BLUE = '#1f4fd1', AMB = '#e39b00';
+  const bracket = (x, y, dx, dy, L) => `<path d="M${x + dx * L} ${y}L${x} ${y}L${x} ${y + dy * L}" fill="none" stroke="${INK}" stroke-width="3"/>`;
+  const sheet = (x, y, w, h) => {
+    let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="#c9ccd2"/>`;
+    const m = 7, L = w * 0.13;
+    s += bracket(x + m, y + m, 1, 1, L) + bracket(x + w - m, y + m, -1, 1, L) + bracket(x + m, y + h - m, 1, -1, L) + bracket(x + w - m, y + h - m, -1, -1, L);
+    s += `<rect x="${x + w * .22}" y="${y + h * .1}" width="${w * .6}" height="3" fill="#b8bcc4"/><rect x="${x + w * .22}" y="${y + h * .17}" width="${w * .5}" height="3" fill="#b8bcc4"/>`;
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 6; r++) for (let o = 0; o < 4; o++)
+      s += `<circle cx="${x + w * (.12 + c * .29) + o * w * .055}" cy="${y + h * (.42 + r * .085)}" r="${w * .021}" fill="none" stroke="#8a8f99" stroke-width="1"/>`;
+    return s;
+  };
+  const panel = (px, py, inner, label, good) => `<g><clipPath id="cp${px}${py}"><rect x="${px}" y="${py}" width="170" height="200" rx="14"/></clipPath>
+    <rect x="${px}" y="${py}" width="170" height="200" rx="14" fill="#d9d6cf"/><g clip-path="url(#cp${px}${py})">${inner}</g>
+    <rect x="${px}" y="${py}" width="170" height="200" rx="14" fill="none" stroke="#1e2228" stroke-width="5"/>
+    <text x="${px + 85}" y="${py + 226}" text-anchor="middle" font-size="16" font-weight="700" fill="${good ? BLUE : RED}">${good ? '✓' : '✗'} ${label}</text></g>`;
+  const photo = `<svg viewBox="0 0 360 480" font-family="system-ui,sans-serif">
+    ${panel(5, 5, sheet(30, 22, 110, 156), 'All four corners', true)}
+    ${panel(185, 5, sheet(240, 0, 110, 156), 'Corner cut off', false)}
+    ${panel(5, 250, sheet(30, 267, 110, 156) + `<path d="M70 250 L175 250 L175 450 L20 450 Z" fill="#000" opacity=".38"/>`, 'Shadow on sheet', false)}
+    ${panel(185, 250, `<g transform="translate(270 350) rotate(-24) translate(-55 -78)">${sheet(0, 0, 110, 156)}</g>`, 'Badly tilted', false)}
+  </svg>`;
+  const bub = (x, y, l, shade) => `<circle cx="${x}" cy="${y}" r="15" fill="${shade ? '#3b3f46' : '#fff'}" stroke="${INK}" stroke-width="1.5"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="14" fill="${shade ? '#fff' : INK}">${l}</text>`;
+  const ring = (x, y, col, dash, fill, r = 17) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill || 'none'}" stroke="${col}" stroke-width="${dash ? 2.5 : 3.5}" ${dash ? 'stroke-dasharray="5 4"' : ''}/>`;
+  const row = (y, label, shaded, extra) => {
+    let s = `<text x="10" y="${y + 6}" font-size="17" font-weight="700" fill="${INK}">${label}</text><text x="150" y="${y + 6}" font-size="15" text-anchor="end" fill="${INK}">7</text>`;
+    s += extra.pre || '';
+    'ABCD'.split('').forEach((l, j) => s += bub(170 + j * 42, y, l, shaded.includes(j)));
+    return s + (extra.post || '');
+  };
+  const X = j => 170 + j * 42;
+  const colours = `<svg viewBox="0 0 360 250" font-family="system-ui,sans-serif">
+    ${row(30, 'Right', [1], { post: ring(X(1), 30, BLUE, 0, 'rgba(31,79,209,.3)') })}
+    ${row(90, 'Wrong', [0], { post: ring(X(0), 90, RED, 0, 'rgba(215,38,61,.3)') + ring(X(2), 90, BLUE, 1, null, 21) })}
+    ${row(150, 'Blank', [], { post: ring(X(3), 150, BLUE, 1, null, 21) })}
+    ${row(210, 'Look again', [0, 2], { pre: `<rect x="128" y="185" width="225" height="50" rx="10" fill="rgba(227,155,0,.22)" stroke="${AMB}" stroke-width="2.5"/>`, post: ring(X(0), 210, RED, 0, 'rgba(215,38,61,.25)') + ring(X(2), 210, RED, 0, 'rgba(215,38,61,.25)') })}
+  </svg>`;
+  const cross = `<svg viewBox="0 0 360 160" font-family="system-ui,sans-serif">
+    <circle cx="90" cy="62" r="30" fill="#3b3f46" stroke="${INK}" stroke-width="2"/><path d="M50 22L130 102M130 22L50 102" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
+    <text x="90" y="135" text-anchor="middle" font-size="15" font-weight="700" fill="${BLUE}">Arms outside: ignored</text>
+    <rect x="215" y="16" width="110" height="92" rx="12" fill="rgba(227,155,0,.22)" stroke="${AMB}" stroke-width="2.5"/>
+    <circle cx="270" cy="62" r="30" fill="#3b3f46" stroke="${INK}" stroke-width="2"/><path d="M254 46L286 78M286 46L254 78" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <text x="270" y="135" text-anchor="middle" font-size="15" font-weight="700" fill="${AMB}">X inside: you decide</text>
+  </svg>`;
+  const C = { tl: [70, 42], tr: [282, 30], br: [298, 226], bl: [58, 236] };
+  const corners = `<svg viewBox="0 0 360 270" font-family="system-ui,sans-serif"><rect width="360" height="270" fill="#d9d6cf"/>
+    <polygon points="${[C.tl, C.tr, C.br, C.bl].map(p => p.join(',')).join(' ')}" fill="#fff" transform="translate(0 0)"/>
+    ${(() => { let s = ''; const ln = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy); return [a[0] + dx / d * 26, a[1] + dy / d * 26]; };
+      for (const [k, n1, n2] of [['tl', 'tr', 'bl'], ['tr', 'tl', 'br'], ['br', 'bl', 'tr'], ['bl', 'br', 'tl']]) { const p = C[k], a = ln(p, C[n1]), b = ln(p, C[n2]); s += `<path d="M${a}L${p}L${b}" fill="none" stroke="${INK}" stroke-width="4"/>`; } return s; })()}
+    ${['tl', 'tr', 'bl'].map(k => `<circle cx="${C[k][0]}" cy="${C[k][1]}" r="11" fill="rgba(215,38,61,.35)" stroke="${RED}" stroke-width="3"/>`).join('')}
+    <circle cx="230" cy="170" r="11" fill="rgba(215,38,61,.35)" stroke="${RED}" stroke-width="3"/>
+    <path d="M242 182 L285 214" stroke="${RED}" stroke-width="3" stroke-dasharray="6 5"/><path d="M290 218 l-14 -2 l7 -10 z" fill="${RED}"/>
+    <text x="180" y="128" text-anchor="middle" font-size="16" font-weight="700" fill="${INK}">Drag the dot onto</text><text x="180" y="148" text-anchor="middle" font-size="16" font-weight="700" fill="${INK}">the bracket's corner</text>
+  </svg>`;
+  const F = { photo, colours, cross, corners };
+  document.querySelectorAll('[data-fig]').forEach(d => d.innerHTML = F[d.dataset.fig] || '');
+}
+
+// ---- tap-to-pick names ----
+const rosterNames = () => [...new Set((exam().roster || '').split('\n').map(x => x.trim()).filter(Boolean))];
+const bare = n => (n || '').replace(/ \(\?\)$/, '');
+function renderPicks() {
+  const names = rosterNames();
+  $('#pickBox').hidden = !names.length || !cur;
+  if ($('#pickBox').hidden) return;
+  const used = new Set(results().filter(r => r.id !== cur.res.id).map(r => bare(r.name)));
+  const f = $('#pickFilter').value.trim().toLowerCase(), now = bare(cur.res.name);
+  const list = names.filter(n => !used.has(n) || n === now).filter(n => !f || n.toLowerCase().includes(f)).sort((a, b) => a.localeCompare(b));
+  $('#pickChips').innerHTML = list.map(n => `<button data-n="${esc(n)}" class="${n === now ? 'on' : ''}">${esc(n)}</button>`).join('') || '<span class="mute">No names left that match.</span>';
+}
+$('#pickChips').onclick = e => {
+  const b = e.target.closest('button[data-n]'); if (!b || !cur) return;
+  cur.res.name = b.dataset.n; cur.res._typed = true; $('#stuName').value = cur.res.name; $('#pickFilter').value = ''; renderPicks();
+};
+$('#pickFilter').oninput = renderPicks;
+$('#pickFilter').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#pickChips button'); b && b.click(); } };
+$('#stuName').addEventListener('input', renderPicks);
+
+// ---- class list from a photo ----
+const CDN = 'https://cdn.jsdelivr.net/npm/';
+let tessP = null;
+const loadTess = () => tessP || (tessP = new Promise((ok, no) => {
+  if (window.Tesseract) return ok();
+  const sc = document.createElement('script'); sc.src = CDN + 'tesseract.js@5.1.1/dist/tesseract.min.js';
+  sc.onload = ok; sc.onerror = () => { tessP = null; no(new Error('load')); }; document.head.appendChild(sc);
+}));
+async function tessRead(canvas, say) {
+  say('Downloading the text reader (first time only, about 3 MB)…');
+  await loadTess();
+  const w = await Tesseract.createWorker('eng', 1, {
+    workerPath: CDN + 'tesseract.js@5.1.1/dist/worker.min.js', corePath: CDN + 'tesseract.js-core@5.1.1',
+    langPath: CDN + '@tesseract.js-data/eng@1.0.0/4.0.0_best_int',
+    logger: m => { if (m.status === 'recognizing text') say(`Reading the list… ${Math.round(m.progress * 100)}%`); },
+  });
+  try { return (await w.recognize(canvas)).data.text; } finally { w.terminate(); }
+}
+function cleanNames(text) {
+  const out = [];
+  for (let line of String(text).split(/\r?\n/)) {
+    line = line.replace(/[|_~=*•·\[\]{}]+/g, ' ').replace(/^\s*\(?\d+[.)\]:-]?\s*/, '').replace(/\b\d+\b/g, ' ')
+      .replace(/\s{2,}/g, ' ').trim().replace(/^[^A-Za-zÀ-ÿ]+/, '').replace(/[^A-Za-zÀ-ÿ.'’)]+$/, '');
+    if ((line.match(/[A-Za-zÀ-ÿ]/g) || []).length < 3) continue;
+    if (/^(names?|students?|class( list)?|form|no\.?|number|surname|first name|register)\b/i.test(line) && line.split(' ').length <= 3) continue;
+    if (/\b(class list|register|attendance)\b/i.test(line) || /^form\b/i.test(line)) continue;
+    if (/^[A-Z]{1,4}$/.test(line)) continue;
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}
+$('#rosterPhotoBtn').onclick = () => $('#rosterIn').click();
+$('#rosterIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const st = $('#rosterStatus'), say = t => st.textContent = t;
+  try {
+    say('Reading the list…');
+    const { photo } = await loadPhoto(f, 2200);
+    let text = '', sample = null, lim = null;
+    if (HAS_CLAUDE) { try { sample = await claude.use('sample'); lim = sample && await sample.limits(); } catch (err) {} }
+    if (sample && lim && lim.images) {
+      const blob = await new Promise(ok => photo.toBlob(ok, 'image/jpeg', 0.85));
+      const out = await sample('This is a photo of a school class list. Write every student name exactly as it appears, one per line, in the order shown. Leave out numbers, ID numbers, headings and anything that is not a student name. Reply with the names only.', { images: [blob], modelTier: 'quick' });
+      text = out.text || '';
+    } else text = await tessRead(photo, say);
+    const names = cleanNames(text);
+    if (!names.length) { say('No names found. Try a closer, sharper photo, or paste the list.'); return; }
+    const ex = exam(), have = rosterNames(), add = names.filter(n => !have.includes(n));
+    ex.roster = [...have, ...add].join('\n'); $('#roster').value = ex.roster; saveExam(ex);
+    say(`Added ${add.length} name${add.length === 1 ? '' : 's'}. Please read through the list and correct any mistakes.`);
+  } catch (err) {
+    say(navigator.onLine === false ? 'You need internet the first time you read a list from a photo.' : 'Could not read that photo. Try again, or paste the list instead.');
+  }
+};
+
+// ---- backup and restore ----
+$('#backupBtn').onclick = async () => {
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const data = JSON.stringify({ app: 'answer-sheet-scanner', version: 1, saved: d.toISOString(), exams: S.exams, tpls: S.tpls, results: S.results });
+  if (!(await saveFile(`Scanner backup ${stamp}.json`, data))) toast("This view can't save files.");
+};
+$('#restoreBtn').onclick = () => $('#restoreIn').click();
+$('#restoreIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const v = JSON.parse(await f.text());
+    if (v.app !== 'answer-sheet-scanner') throw new Error('not ours');
+    let added = 0;
+    for (const ex of Object.values(v.exams || {})) if (!S.exams[ex.id] || (S.exams[ex.id].ts || 0) < (ex.ts || 0)) { S.exams[ex.id] = ex; dbSet(P.exam(ex.id), { kind: 'exam', ...ex }); }
+    for (const t of Object.values(v.tpls || {})) if (!S.tpls[t.id] || (S.tpls[t.id].ts || 0) < (t.ts || 0)) { S.tpls[t.id] = t; dbSet(P.tpl(t.id), { kind: 'tpl', ...t }); }
+    for (const [eid, list] of Object.entries(v.results || {})) {
+      const mine = S.results[eid] || (S.results[eid] = []);
+      for (const r of list) {
+        const i = mine.findIndex(x => x.id === r.id);
+        if (i < 0) { mine.push(r); added++; dbSet(P.res(eid, r.id), clean(r)); }
+        else if ((mine[i].ts || 0) < (r.ts || 0)) { mine[i] = r; dbSet(P.res(eid, r.id), clean(r)); }
+      }
+    }
+    if (!S.exams[S.cur]) S.cur = Object.keys(S.exams)[0];
+    lsSave(); renderAll();
+    toast(`Backup opened: ${Object.keys(v.exams || {}).length} exam(s), ${added} new sheet(s) added.`, 5000);
+  } catch (err) { toast('That file is not a scanner backup.'); }
+};
+
+function renderAll() { renderExamSel(); renderExam(); if (tab === 'results') renderResults(); updateStatus(); $('#scanTitle').textContent = `Scan sheets — ${exam().name}`; }
+renderAll();
+}
+</script>
+</body>
+</html>
