@@ -4,7 +4,7 @@ Mark multiple-choice answer sheets with your phone. Take a photo of each
 student's sheet, and the scanner reads the shaded bubbles, marks them against
 your answer key, and gives you everyone's results in one Word file.
 
-Made by Mr. E. Evron Legall for Caribbean Union College Secondary School,
+Made by Mr. E. Legall for Caribbean Union College Secondary School,
 Arima, Trinidad and Tobago.
 
 **Open it:** https://legallev-teach.github.io/answer-sheet-scanner/
